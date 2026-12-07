@@ -1,0 +1,166 @@
+@import "tailwindcss";
+
+/*
+  Paleta del proyecto:
+  café oscuro y negro (elegancia, tradición, contraste), dorado (bordados y riqueza cultural),
+  beige/crema (limpieza y claridad) y los colores de las danzas para destacar los trajes.
+  Los nombres "noche" (fondos oscuros) y "marca" (acento) se mantienen para no tocar cada pantalla.
+*/
+@theme {
+  --font-sans: "Inter", ui-sans-serif, system-ui, "Segoe UI", Roboto, sans-serif;
+  --font-serif: "Playfair Display", Georgia, "Times New Roman", serif;
+
+  /* Dorado */
+  --color-marca-50: #fbf6e9;
+  --color-marca-100: #f4e8c8;
+  --color-marca-200: #e8d39a;
+  --color-marca-400: #dcb85a;
+  --color-marca-500: #c9a227;   /* dorado principal (botones, acentos) */
+  --color-marca-600: #7a5c10;   /* dorado oscuro para textos sobre crema (contraste AA) */
+  --color-marca-700: #5e470b;
+
+  /* Café oscuro y negro */
+  --color-noche-950: #0e0906;
+  --color-noche-900: #1a110b;   /* café casi negro (encabezado, pie, banner) */
+  --color-noche-800: #2a1b12;
+  --color-noche-700: #3d281a;
+  --color-noche-600: #5a3b27;
+  --color-noche-300: #d8c7ad;   /* beige para textos sobre fondos oscuros */
+
+  /* Crema */
+  --color-crema: #f8f3ea;
+
+  --color-tejido-magenta: #d81b60;
+  --color-tejido-verde: #1f7a4d;
+  --color-tejido-rojo: #c62828;
+  --color-tejido-amarillo: #f2b705;
+
+  --animate-deriva: deriva 18s ease-in-out infinite alternate;
+  --animate-telar: telar 24s linear infinite;
+  --animate-flotar: flotar 7s ease-in-out infinite;
+
+  @keyframes deriva {
+    0% { transform: translate(0, 0) scale(1); }
+    100% { transform: translate(6%, -4%) scale(1.15); }
+  }
+  @keyframes telar {
+    from { background-position: 0 0; }
+    to { background-position: 0 480px; }
+  }
+  @keyframes flotar {
+    0%, 100% { transform: translateY(0); }
+    50% { transform: translateY(-10px); }
+  }
+}
+
+html { background: #f8f3ea; color: #1f150e; }
+body { -webkit-font-smoothing: antialiased; }
+
+/* Franja inspirada en el aguayo (se usa en el login y en la portada) */
+.aguayo {
+  background-image:
+    repeating-linear-gradient(0deg,
+      #c62828 0 18px, #f08c2a 18px 26px, #f2b705 26px 30px, #1f7a4d 30px 52px,
+      #0b1626 52px 56px, #d81b60 56px 78px, #f08c2a 78px 84px, #18304f 84px 120px);
+}
+
+/* Patrón de puntos del encabezado oscuro */
+.puntos {
+  background-image: radial-gradient(rgba(255, 255, 255, 0.07) 1px, transparent 1px);
+  background-size: 22px 22px;
+}
+
+
+/* Danzantes: ilustraciones fijas (sin animación) */
+.danza { transform-box: fill-box; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+}
+
+/* Impresión de reportes: se ocultan menús y botones */
+@media print {
+  .no-imprimir { display: none !important; }
+  body, html { background: #fff; }
+  .solo-impresion { display: block !important; }
+}
+.solo-impresion { display: none; }
+
+/* ---------------------------------------------------------------- Modo oscuro
+   Se activa con la clase "oscuro" en <html> (botón de luna). Los grises se invierten
+   y las superficies blancas pasan a azul noche; la paleta naranja y del aguayo se mantiene. */
+html.oscuro {
+  color-scheme: dark;
+  background: #0e0906;
+  --color-gray-50: #1f150e;
+  --color-gray-100: #2a1d14;
+  --color-gray-200: #3a2a1d;
+  --color-gray-300: #4d3a29;
+  --color-gray-400: #a08a70;
+  --color-gray-500: #bba78d;
+  --color-gray-600: #d2c2aa;
+  --color-gray-700: #e2d6c2;
+  --color-gray-800: #efe6d6;
+  --color-gray-900: #f8f2e8;
+}
+html.oscuro body { background: #0e0906; color: #efe6d6; }
+.oscuro .bg-white, .oscuro .bg-white\/80, .oscuro .bg-white\/85, .oscuro .bg-white\/90 { background-color: #1f150e; }
+.oscuro .bg-white\/80 { background-color: rgb(31 21 14 / .82); }
+.oscuro .bg-\[\#f7f5f1\], .oscuro .bg-crema { background-color: #0e0906; }
+.oscuro .text-noche-900:not([class*="bg-marca"]):not([class*="bg-white\/"]),
+.oscuro .text-noche-800:not([class*="bg-marca"]) { color: #f8f2e8; }
+.oscuro .bg-noche-900\/5 { background-color: rgb(255 255 255 / .06); }
+.oscuro .bg-marca-50 { background-color: rgb(240 140 42 / .14); }
+.oscuro .text-marca-700, .oscuro .text-marca-600 { color: #f6a14d; }
+.oscuro .bg-emerald-50, .oscuro .bg-emerald-50\/60, .oscuro .bg-emerald-50\/40 { background-color: rgb(16 185 129 / .12); }
+.oscuro .bg-amber-50 { background-color: rgb(245 158 11 / .13); }
+.oscuro .bg-red-50 { background-color: rgb(239 68 68 / .13); }
+.oscuro .bg-sky-50, .oscuro .bg-blue-50 { background-color: rgb(56 189 248 / .12); }
+.oscuro .bg-violet-50 { background-color: rgb(139 92 246 / .14); }
+.oscuro .text-emerald-700, .oscuro .text-emerald-800, .oscuro .text-emerald-900 { color: #6ee7b7; }
+.oscuro .text-amber-800 { color: #fcd34d; }
+.oscuro .text-red-700, .oscuro .text-red-800, .oscuro .text-red-600 { color: #fca5a5; }
+.oscuro .text-sky-800, .oscuro .text-blue-800 { color: #7dd3fc; }
+.oscuro .text-violet-800 { color: #c4b5fd; }
+.oscuro .border-emerald-200 { border-color: rgb(16 185 129 / .35); }
+.oscuro .border-red-200, .oscuro .border-red-300 { border-color: rgb(239 68 68 / .4); }
+.oscuro .border-marca-100 { border-color: rgb(240 140 42 / .3); }
+.oscuro .ring-amber-200, .oscuro .ring-sky-200, .oscuro .ring-blue-200, .oscuro .ring-violet-200,
+.oscuro .ring-emerald-200, .oscuro .ring-marca-200 { --tw-ring-color: rgb(255 255 255 / .12); }
+.oscuro .shadow-sm, .oscuro .shadow-md { --tw-shadow-color: rgb(0 0 0 / .4); }
+.oscuro .from-slate-50 { --tw-gradient-from: #2a1d14; }
+.oscuro .to-slate-200 { --tw-gradient-to: #3a2a1d; }
+@keyframes aparecer { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+
+/* Títulos con tipografía serif: elegancia y tradición */
+h1, h2, .titulo-serif { font-family: var(--font-serif); letter-spacing: -0.01em; }
+/* Ilustraciones de danzantes en las tarjetas: quietas, bailan al pasar el mouse */
+.quieto .danza { animation-play-state: paused; }
+.group:hover .quieto .danza, .quieto:hover .danza { animation-play-state: running; }
+
+/* ---------------------------------------------------------------- Modo claro
+   Las franjas oscuras (encabezado, portadas, pie de página, menú del admin) llevan la clase
+   "seccion-oscura": en modo claro se vuelven claras y sus letras blancas pasan a ser oscuras.
+   Lo que va sobre una foto o un tejido lleva "sobre-foto" y conserva sus colores. */
+html:not(.oscuro) .seccion-oscura { background-color: #fbf6ec; color: #4a3a2b; }
+html:not(.oscuro) header.seccion-oscura { background-color: rgb(255 251 244 / .94); border-color: rgb(28 19 13 / .1); }
+html:not(.oscuro) footer.seccion-oscura { background-color: #f3ebdd; }
+html:not(.oscuro) aside.seccion-oscura { background-color: #f6efe3; border-right: 1px solid rgb(28 19 13 / .08); }
+html:not(.oscuro) .seccion-oscura :is(.text-white, .text-white\/70, .text-white\/80, .text-white\/90):not([class*="bg-marca"]):not([class*="bg-red"]):not([class*="bg-\[#"]):not([class*="bg-noche"]):not([class*="bg-noche"]:not(.seccion-oscura) *):not(.sobre-foto *) { color: #1c130d; }
+html:not(.oscuro) .seccion-oscura :is(.text-noche-200, .text-noche-300, .text-noche-300\/70, .text-noche-400):not(.sobre-foto *):not([class*="bg-noche"]:not(.seccion-oscura) *) { color: #5f4c3a; }
+html:not(.oscuro) .seccion-oscura .text-marca-400:not(.sobre-foto *):not([class*="bg-noche"]) { color: #7a5c10; }
+html:not(.oscuro) .seccion-oscura :is(.bg-white\/5, .bg-white\/10):not(.sobre-foto *) { background-color: rgb(28 19 13 / .04); }
+html:not(.oscuro) .seccion-oscura :is(.border-white\/10, .border-white\/15, .ring-white\/10, .ring-white\/15, .ring-white\/20):not(.sobre-foto *) { border-color: rgb(28 19 13 / .12); --tw-ring-color: rgb(28 19 13 / .15); }
+html:not(.oscuro) .seccion-oscura a:hover:not([class*="bg-marca"]):not([class*="bg-noche"]):not([class*="bg-\[#"]):not(.sobre-foto *), html:not(.oscuro) .seccion-oscura button:hover:not([class*="bg-marca"]):not([class*="bg-noche"]):not(.sobre-foto *) { color: #000; }
+html:not(.oscuro) .seccion-oscura .puntos { opacity: .12; }
+
+/* En celular, el contenido de una grilla nunca empuja el ancho de la página (las tablas se desplazan dentro de su tarjeta) */
+.grid > * { min-width: 0; }
+/* En las tablas, montos, fechas cortas y etiquetas de estado no se parten en dos líneas */
+td.text-right, td.tabular-nums, td .whitespace-nowrap { white-space: nowrap; }
+
+/* Modo oscuro: los fondos claros al pasar el mouse se vuelven un brillo suave, para que el texto (claro) se siga leyendo */
+.oscuro .hover\:bg-white:hover, .oscuro .hover\:bg-white\/60:hover,
+.oscuro .hover\:bg-gray-50:hover, .oscuro .hover\:bg-gray-100:hover { background-color: rgb(255 255 255 / .08); }
+.oscuro .hover\:bg-marca-50:hover { background-color: rgb(240 140 42 / .16); }
+.oscuro .hover\:text-noche-900:hover, .oscuro .hover\:text-gray-900:hover { color: #ffffff; }

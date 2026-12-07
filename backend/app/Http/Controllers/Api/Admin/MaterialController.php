@@ -1,0 +1,97 @@
+<?php
+
+namespace App\Http\Controllers\Api\Admin;
+
+use App\Http\Controllers\Controller;
+use App\Http\Requests\MaterialRequest;
+use App\Http\Requests\MovimientoRequest;
+use App\Models\Material;
+use App\Models\MovimientoInventario;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+
+class MaterialController extends Controller
+{
+    public function index(Request $request): JsonResponse
+    {
+        return response()->json(
+            Material::withCount('vestimentas')
+                ->when($request->categoria, fn ($q, $c) => $q->where('categoria', $c))
+                ->when($request->q, fn ($q, $t) => $q->whereRaw('lower(nombre) like ?', ['%'.mb_strtolower($t).'%']))
+                ->when($request->boolean('stock_bajo'), fn ($q) => $q->whereColumn('stock', '<=', 'stock_minimo'))
+                ->when($request->filled('activo'), fn ($q) => $q->where('activo', $request->boolean('activo')))
+                ->orderBy('categoria')->orderBy('nombre')
+                ->get()
+        );
+    }
+
+    public function store(MaterialRequest $request): JsonResponse
+    {
+        $material = DB::transaction(function () use ($request) {
+            $material = Material::create($request->validated());
+            if ($material->stock > 0) {
+                MovimientoInventario::create([
+                    'material_id' => $material->id, 'user_id' => $request->user()->id, 'tipo' => 'entrada',
+                    'cantidad' => $material->stock, 'stock_resultante' => $material->stock, 'motivo' => 'Stock inicial',
+                ]);
+            }
+
+            return $material;
+        });
+
+        return response()->json($material, 201);
+    }
+
+    public function show(Material $material): JsonResponse
+    {
+        return response()->json([
+            'material' => $material->loadCount('vestimentas'),
+            'vestimentas' => $material->vestimentas()->get(['vestimentas.id', 'vestimentas.nombre']),
+            'movimientos' => $material->movimientos()->with(['usuario:id,name', 'pedido:id,codigo'])->latest()->latest('id')->limit(200)->get(),
+        ]);
+    }
+
+    public function update(MaterialRequest $request, Material $material): JsonResponse
+    {
+        $material->update($request->validated());
+
+        return response()->json($material);
+    }
+
+    public function destroy(Material $material): JsonResponse
+    {
+        $enUso = $material->vestimentas()->exists() || DB::table('pedido_detalles')->where('material_id', $material->id)->exists();
+        abort_if($enUso, 422, 'No se puede eliminar porque lo usan vestimentas o pedidos. Puedes desactivarlo.');
+        $material->delete();
+
+        return response()->json(['message' => 'Material eliminado.']);
+    }
+
+    /** Entrada (compra), salida (merma, uso) o ajuste (conteo físico). */
+    public function movimiento(MovimientoRequest $request, Material $material): JsonResponse
+    {
+        $datos = $request->validated();
+
+        $movimiento = DB::transaction(function () use ($datos, $material, $request) {
+            $material = Material::lockForUpdate()->findOrFail($material->id);
+            $nuevo = match ($datos['tipo']) {
+                'entrada' => $material->stock + $datos['cantidad'],
+                'salida' => $material->stock - $datos['cantidad'],
+                'ajuste' => (float) $datos['cantidad'],
+            };
+
+            abort_if($nuevo < 0, 422, "La salida es mayor que el stock disponible ({$material->stock} {$material->unidad}).");
+
+            $cantidad = $datos['tipo'] === 'ajuste' ? abs($nuevo - $material->stock) : $datos['cantidad'];
+            $material->update(['stock' => round($nuevo, 2)]);
+
+            return MovimientoInventario::create([
+                'material_id' => $material->id, 'user_id' => $request->user()->id, 'tipo' => $datos['tipo'],
+                'cantidad' => round($cantidad, 2), 'stock_resultante' => round($nuevo, 2), 'motivo' => $datos['motivo'],
+            ]);
+        });
+
+        return response()->json(['message' => 'Movimiento registrado.', 'movimiento' => $movimiento, 'material' => $material->fresh()], 201);
+    }
+}
