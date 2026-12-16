@@ -4,6 +4,7 @@ import { api } from "../../lib/api"
 import { bs, fecha, fechaHora } from "../../lib/formato"
 import { useCarga } from "../../lib/useCarga"
 import { Boton, Cargando, ErrorCarga } from "../../components/ui"
+import BotonVolver from "../../components/ui/BotonVolver"
 
 interface DatosReciboAdelanto {
   numero: string
@@ -41,7 +42,8 @@ export default function ReciboAdelanto() {
 
   return (
     <div className="min-h-screen bg-gray-100 py-8 print:bg-white print:py-0">
-      <div className="mx-auto mb-4 flex max-w-3xl items-center justify-end px-4 print:hidden">
+      <div className="mx-auto mb-4 flex max-w-3xl items-center justify-between gap-3 px-4 print:hidden">
+        <BotonVolver respaldo={`/mis-pedidos/cotizaciones/${id}`} />
         <Boton onClick={() => window.print()}>Imprimir o guardar PDF</Boton>
       </div>
       <article className="recibo mx-auto max-w-3xl bg-white p-8 text-sm text-gray-800 shadow-sm print:max-w-none print:p-0 print:shadow-none">

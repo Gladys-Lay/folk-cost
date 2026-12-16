@@ -4,60 +4,66 @@ import { api } from "../../lib/api"
 import { bs, ESTADOS, fecha, fechaHora, nombreSalida, textoTallas } from "../../lib/formato"
 import ImagenPrivada from "../../components/ui/ImagenPrivada"
 import RevisarComprobante from "../../components/pedido/RevisarComprobante"
-import type { Paginado, Pedido } from "../../lib/tipos"
+import AdelantosPorAceptar from "../../components/pedido/AdelantosPorAceptar"
+import RegistrarRecojo from "../../components/pedido/RegistrarRecojo"
+import type { Cotizacion, Paginado, Pedido } from "../../lib/tipos"
 import { useCarga } from "../../lib/useCarga"
 import { Cargando, Encabezado, Entrada, EstadoPedido, ErrorCarga, Insignia, Paginacion, Selector, Tabla, Tarjeta, td, th, Vacio } from "../../components/ui"
 
-type Respuesta = Paginado<Pedido> & { activos_por_grupo: { grande: number; pequeno: number } }
+type Servicio = "alquiler" | "confeccion" | ""
+type Respuesta = Paginado<Pedido> & { activos_por_grupo: { grande: number; pequeno: number }; activos_por_tipo: { alquiler: number; confeccion: number } }
 
-const TEXTOS = {
-  alquiler: { titulo: "Alquileres", descripcion: "Trajes alquilados por grupos pequeños (menos de 24 prendas), de adultos y de niños. Los grupos grandes están en Pedidos." },
-  confeccion: { titulo: "Confección en proceso", descripcion: "Solo los pedidos que el taller está confeccionando ahora." },
-  todos: { titulo: "Pedidos", descripcion: "Todos los pedidos de alquiler y confección, con su estado." },
+const DESCRIPCION: Record<string, string> = {
+  alquiler: "Trajes alquilados: reservas, recojos con su garantía y devoluciones.",
+  confeccion: "Trajes que el taller confecciona. Elige «En confección» para ver solo lo que se está cosiendo.",
+  "": "Todos los pedidos de alquiler y confección, con su estado.",
 }
 
-/* Pedidos divididos en dos grupos: grandes (24 prendas o más) y pequeños. Sin columna de código. */
-export default function Pedidos({ tipo }: { tipo?: "alquiler" | "confeccion" }) {
+/*
+  Pedidos: UNA sola lista con pestañas por servicio (Alquiler · Confección · Todos) y filtro por grupo.
+  Reemplaza a las antiguas páginas «Alquileres» y «Confección en proceso», que mostraban los mismos pedidos.
+*/
+export default function Pedidos() {
   const [params, setParams] = useSearchParams()
-  // Alquileres = solo grupos pequeños; Confección = solo en proceso; Pedidos = todo, con pestañas por grupo
-  const grupo = tipo === "alquiler" ? "pequeno" : params.get("grupo") === "pequeno" ? "pequeno" : "grande"
-  const conPestanas = !tipo
+  const servicio = (["alquiler", "confeccion"].includes(params.get("servicio") ?? "") ? params.get("servicio") : "") as Servicio
+  const grupo = params.get("grupo") ?? ""
   const consulta = new URLSearchParams(params)
-  if (tipo !== "confeccion") consulta.set("grupo", grupo)
+  consulta.delete("servicio")
+  if (servicio) consulta.set("tipo", servicio)
   const soloComprobantes = params.get("comprobante") === "1"
   if (soloComprobantes) consulta.delete("grupo")
-  if (tipo) consulta.set("tipo", tipo)
   if (!params.get("estado")) consulta.set("estado", "activos")
   if (params.get("estado") === "todos") consulta.delete("estado")
-  if (tipo === "confeccion") consulta.set("estado", "en_confeccion")
   const { datos, cargando, error, recargar } = useCarga(() => api<Respuesta>(`/admin/pedidos?${consulta}`), [consulta.toString()])
 
-  // Comprobantes de pago por QR que esperan la revisión del taller (solo en Alquileres y Pedidos)
-  const verificar = useCarga(() => (tipo === "confeccion" ? Promise.resolve([] as Pedido[]) : api<Pedido[]>(`/admin/comprobantes-por-verificar${tipo ? `?tipo=${tipo}` : ""}`)), [tipo])
+  // Comprobantes de reservas pagadas por QR que esperan la revisión del taller
+  const verificar = useCarga(() => (servicio === "confeccion" ? Promise.resolve([] as Pedido[]) : api<Pedido[]>(`/admin/comprobantes-por-verificar${servicio ? `?tipo=${servicio}` : ""}`)), [servicio])
   const [revisando, setRevisando] = useState<Pedido | null>(null)
+  const [recojo, setRecojo] = useState<Pedido | null>(null)
+  // Adelantos de confección pagados que el administrador debe aceptar para que el pedido entre aquí
+  const adelantos = useCarga(() => (servicio === "alquiler" ? Promise.resolve(null) : api<{ adelantos_por_aceptar: Cotizacion[] }>("/admin/cotizaciones?por_pagina=1&estado=enviada")), [servicio])
 
   const filtro = (clave: string, valor: string) => {
     const n = new URLSearchParams(params)
     if (valor) n.set(clave, valor)
     else n.delete(clave)
     if (clave !== "page") n.delete("page")
+    if (clave === "servicio") n.delete("estado")   // cada pestaña empieza en «En curso»
     setParams(n, { replace: true })
   }
 
-  const pestana = (g: "grande" | "pequeno", texto: string, detalle: string) => (
-    <button type="button" role="tab" aria-selected={grupo === g} onClick={() => filtro("grupo", g === "grande" ? "" : g)}
-      className={`flex-1 rounded-xl px-4 py-3 text-left transition sm:flex-none sm:px-6 ${grupo === g ? "bg-white shadow-sm ring-1 ring-gray-200" : "hover:bg-white/60"}`}>
-      <span className="flex items-center gap-2 text-sm font-semibold text-noche-900">{texto}
-        <span className="rounded-full bg-marca-500 px-2 py-0.5 text-xs text-noche-900">{datos?.activos_por_grupo[g] ?? "…"}</span>
-      </span>
-      <span className="block text-xs text-gray-500">{detalle}</span>
+  const pestana = (s: Servicio, texto: string, cuantos?: number) => (
+    <button type="button" role="tab" aria-selected={servicio === s} onClick={() => filtro("servicio", s)}
+      className={`flex-1 rounded-xl px-4 py-2.5 text-sm font-semibold transition sm:flex-none sm:px-6 ${servicio === s ? "bg-white text-noche-900 shadow-sm ring-1 ring-gray-200" : "text-gray-600 hover:bg-white/60"}`}>
+      {texto}{cuantos !== undefined && <span className="ml-2 rounded-full bg-marca-500 px-2 py-0.5 text-xs text-noche-900">{cuantos}</span>}
     </button>
   )
 
   return (
     <>
-      <Encabezado titulo={TEXTOS[tipo ?? "todos"].titulo} descripcion={TEXTOS[tipo ?? "todos"].descripcion}
-        acciones={tipo === "confeccion" && <Link to="/admin/cotizaciones" className="text-sm font-semibold text-marca-600 hover:text-marca-700">Ver cotizaciones →</Link>} />
+      <Encabezado titulo="Pedidos" descripcion={DESCRIPCION[servicio]}
+        acciones={servicio === "confeccion" && <Link to="/admin/cotizaciones" className="text-sm font-semibold text-marca-600 hover:text-marca-700">Ver cotizaciones →</Link>} />
+      <AdelantosPorAceptar lista={adelantos.datos?.adelantos_por_aceptar} />
       {!!verificar.datos?.length && (
         <section className="mb-5 rounded-2xl border border-amber-200 bg-amber-50 p-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -81,32 +87,37 @@ export default function Pedidos({ tipo }: { tipo?: "alquiler" | "confeccion" }) 
           </ul>
         </section>
       )}
+      <RegistrarRecojo pedido={recojo} alCerrar={() => setRecojo(null)} alTerminar={() => { setRecojo(null); recargar() }} />
       <RevisarComprobante pedido={revisando} abierto={Boolean(revisando)} alCerrar={() => setRevisando(null)} alTerminar={() => { setRevisando(null); verificar.recargar(); recargar() }} />
-      {conPestanas && (
-        <div className="mb-4 flex gap-2 rounded-2xl bg-gray-100 p-1.5" role="tablist" aria-label="Grupo">
-          {pestana("grande", "Grupos grandes", "24 prendas o más · fraternidades, bloques")}
-          {pestana("pequeno", "Grupos pequeños", "Menos de 24 prendas")}
-        </div>
-      )}
+      <div className="mb-4 flex gap-2 rounded-2xl bg-gray-100 p-1.5" role="tablist" aria-label="Servicio">
+        {pestana("alquiler", "Alquiler", datos?.activos_por_tipo.alquiler)}
+        {pestana("confeccion", "Confección", datos?.activos_por_tipo.confeccion)}
+        {pestana("", "Todos")}
+      </div>
       <Tarjeta sinPadding>
-        <div className="grid gap-3 border-b border-gray-100 p-4 sm:grid-cols-4">
+        <div className="grid gap-3 border-b border-gray-100 p-4 sm:grid-cols-2 lg:grid-cols-5">
           <Entrada placeholder="Buscar cliente o evento..." defaultValue={params.get("q") ?? ""} onChange={(e) => filtro("q", e.target.value)} aria-label="Buscar cliente o evento" />
-          {tipo !== "confeccion" && <Selector value={params.get("estado") ?? ""} onChange={(e) => filtro("estado", e.target.value)} aria-label="Estado">
+          <Selector value={grupo} onChange={(e) => filtro("grupo", e.target.value)} aria-label="Grupo">
+            <option value="">Todos los grupos</option>
+            <option value="grande">Grandes · 24 o más ({datos?.activos_por_grupo.grande ?? "…"})</option>
+            <option value="pequeno">Pequeños · menos de 24 ({datos?.activos_por_grupo.pequeno ?? "…"})</option>
+          </Selector>
+          <Selector value={params.get("estado") ?? ""} onChange={(e) => filtro("estado", e.target.value)} aria-label="Estado">
             <option value="">En curso</option>
             <option value="atrasados">Atrasados</option>
             <option value="todos">Todos</option>
-            {Object.entries(ESTADOS).filter(([k]) => tipo !== "alquiler" || !["en_confeccion", "listo"].includes(k)).map(([k, v]) => <option key={k} value={k}>{v.nombre}</option>)}
-          </Selector>}
+            {Object.entries(ESTADOS).filter(([k]) => servicio !== "alquiler" || !["en_confeccion", "listo"].includes(k)).map(([k, v]) => <option key={k} value={k}>{v.nombre}</option>)}
+          </Selector>
           <Entrada type="date" value={params.get("desde") ?? ""} onChange={(e) => filtro("desde", e.target.value)} aria-label="Recojo desde" title="Recojo desde" />
           <Entrada type="date" value={params.get("hasta") ?? ""} onChange={(e) => filtro("hasta", e.target.value)} aria-label="Recojo hasta" title="Recojo hasta" />
         </div>
         {cargando ? <Cargando /> : error ? <div className="px-4"><ErrorCarga mensaje={error} reintentar={recargar} /></div> : !datos?.data.length ? (
-          <Vacio titulo={tipo === "confeccion" ? "No hay confecciones en proceso" : `No hay pedidos de ${grupo === "grande" ? "grupos grandes" : "grupos pequeños"} con esos filtros`} />
+          <Vacio titulo={`No hay pedidos${servicio === "alquiler" ? " de alquiler" : servicio === "confeccion" ? " de confección" : ""}${grupo === "grande" ? " de grupos grandes" : grupo === "pequeno" ? " de grupos pequeños" : ""} con esos filtros`} />
         ) : (
           <>
             <Tabla>
               <thead><tr>
-                <th className={th}>Cliente</th>{!tipo && <th className={th}>Servicio</th>}<th className={th}>Traje y prendas</th><th className={th}>Grupo / evento</th><th className={th}>{tipo === "confeccion" ? "Entrega" : "Recojo → devolución"}</th>
+                <th className={th}>Cliente</th>{!servicio && <th className={th}>Servicio</th>}<th className={th}>Traje y prendas</th><th className={th}>Grupo / evento</th><th className={th}>{servicio === "confeccion" ? "Entrega" : "Recojo → devolución"}</th>
                 <th className={th}>Estado</th><th className={`${th} text-right`}>Total</th><th className={`${th} text-right`}>Saldo</th>
               </tr></thead>
               <tbody className="divide-y divide-gray-100">
@@ -116,11 +127,10 @@ export default function Pedidos({ tipo }: { tipo?: "alquiler" | "confeccion" }) 
                       <Link to={`/admin/pedidos/${p.id}`} className="font-medium text-noche-900 hover:text-marca-700">{p.cliente?.name}</Link>
                       <p className="text-xs text-gray-500">{p.cliente?.telefono}</p>
                     </td>
-                    {!tipo && <td className={td}><Insignia tono={p.tipo === "alquiler" ? "verde" : "ambar"}>{p.tipo === "alquiler" ? "Alquiler" : "Confección"}</Insignia></td>}
+                    {!servicio && <td className={td}><Insignia tono={p.tipo === "alquiler" ? "verde" : "ambar"}>{p.tipo === "alquiler" ? "Alquiler" : "Confección"}</Insignia></td>}
                     <td className={td}>
                       {p.vestimenta?.nombre}{p.vestimenta?.tipo === "Niño" && <span className="ml-1.5"><Insignia tono="ambar">Infantil</Insignia></span>}
-                      <p className="text-xs text-gray-500">{p.cantidad} prendas · {textoTallas(p.tallas)}</p>
-                      {p.tienda && <p className="text-xs text-marca-700">Tienda: {p.tienda.nombre}</p>}
+                      <p className="text-xs text-gray-500">{p.cantidad} prendas · {textoTallas(p.tallas)} · grupo {p.grupo === "grande" ? "grande" : "pequeño"}</p>
                       {p.tipo === "alquiler" && <p className="mt-0.5"><Insignia>{nombreSalida(p.salida ?? 1)}</Insignia></p>}
                     </td>
                     <td className={td}>{p.nombre_grupo ?? ""}{p.nombre_grupo && p.evento ? " · " : ""}{p.evento ?? ""}{!p.nombre_grupo && !p.evento && <span className="text-gray-400">—</span>}</td>
@@ -129,7 +139,16 @@ export default function Pedidos({ tipo }: { tipo?: "alquiler" | "confeccion" }) 
                       {p.atraso && <p className="text-xs font-semibold text-red-600">{p.atraso === "entrega" ? "Entrega atrasada" : "Devolución atrasada"}</p>}
                     </td>
                     <td className={td}><EstadoPedido estado={p.estado} />{p.comprobante_estado === "pendiente" && <button type="button" onClick={(e) => { e.preventDefault(); e.stopPropagation(); setRevisando(p) }} className="mt-1 block whitespace-nowrap text-xs font-semibold text-amber-700 underline">Comprobante por verificar</button>}
-                      {p.comprobante_estado === "rechazado" && <p className="mt-1 whitespace-nowrap text-xs font-semibold text-red-600">Comprobante rechazado</p>}</td>
+                      {p.comprobante_estado === "rechazado" && <p className="mt-1 whitespace-nowrap text-xs font-semibold text-red-600">Comprobante rechazado</p>}
+                      {p.tipo === "alquiler" && p.estado === "reservado" && (
+                        <button type="button" onClick={() => setRecojo(p)} className="mt-1.5 block whitespace-nowrap rounded-lg bg-noche-900 px-2.5 py-1 text-xs font-semibold text-white hover:bg-noche-700">Registrar recojo</button>
+                      )}
+                      {p.garantia && (
+                        <p className={`mt-1 max-w-[12rem] text-xs ${p.garantia.devuelta ? "text-gray-400" : "font-medium text-sky-700"}`} title={p.garantia.observaciones ?? undefined}>
+                          🛡 {p.garantia.documento}{p.garantia.monto_efectivo ? ` · ${bs(p.garantia.monto_efectivo)}` : ""}{p.garantia.objetos_dejados ? ` · ${p.garantia.objetos_dejados}` : ""}
+                          <span className="block">{p.garantia.devuelta ? "Garantía devuelta" : "En custodia"}</span>
+                        </p>
+                      )}</td>
                     <td className={`${td} text-right tabular-nums`}>{bs(p.monto_total)}</td>
                     <td className={`${td} text-right tabular-nums ${p.saldo > 0 && p.estado !== "cancelado" ? "text-amber-700" : "text-gray-400"}`}>{p.estado === "cancelado" ? "—" : bs(p.saldo)}</td>
                   </tr>

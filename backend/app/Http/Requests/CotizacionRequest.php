@@ -16,8 +16,12 @@ class CotizacionRequest extends FormRequest
             'tallas.*' => ['integer', 'min:0', 'max:1000'],
             'elecciones' => ['nullable', 'array'],
             'elecciones.*' => ['integer'],
+            // Diseño 2D: tono de cada pieza (pieza => id del tono)
+            'colores' => ['nullable', 'array', 'max:20'],
+            'colores.*' => ['string', 'max:20'],
             'nombre_grupo' => ['nullable', 'string', 'max:120'],
             'evento' => ['nullable', 'string', 'max:120'],
+            'evento_id' => ['nullable', 'integer', \Illuminate\Validation\Rule::exists('eventos', 'id')->where('activo', true)],
             'fecha_requerida' => ['required', 'date', 'after:today'],
             'notas_cliente' => ['nullable', 'string', 'max:1500'],
         ];

@@ -7,6 +7,8 @@ use App\Models\Cotizacion;
 use App\Models\Pedido;
 use App\Support\CodigoQr;
 use Carbon\CarbonInterface;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
 
 /**
@@ -33,19 +35,18 @@ class Recibos
         $monto = $pedido->estado === 'pendiente' ? max(0, $pedido->adelanto_requerido - $pedido->total_pagado) : $pedido->saldo;
 
         return [
-            'porcentaje' => (float) config('folkcost.porcentaje_reserva'),
+            'porcentaje' => $pedido->porcentajeAdelanto(),
             'adelanto' => $pedido->adelanto_requerido,
             'monto_a_pagar' => $monto,
             'qr_url' => null,
             'titular' => $negocio['titular_qr'] ?: $negocio['nombre_negocio'],
-            'tienda' => null,
             'qr' => self::qrPago($monto, ($pedido->estado === 'pendiente' ? 'Adelanto ' : 'Saldo ').$pedido->codigo, $pedido->codigo, null, $pedido->estado === 'pendiente' ? 'a' : 's'),
         ];
     }
 
     /**
-     * QR de pago generado por el sistema. El QR lleva un ENLACE a la página pública /pago/{codigo}:
-     * al escanearlo con cualquier lector genérico se abre esa página con el QR, el monto vigente y el detalle del pedido.
+     * QR de pago generado por el sistema. El QR lleva un ENLACE con un token aleatorio (/pago/{token}):
+     * al escanearlo se abre la página de pago con el monto vigente, sin el código del pedido ni datos del cliente.
      * Los datos de la cuenta son ficticios (demostración). $codigo = código del pedido o de la cotización ('EJEMPLO' en la vista previa).
      */
     public static function qrPago(float $monto, string $motivo, string $codigo = 'EJEMPLO', ?CarbonInterface $vence = null, string $concepto = ''): array
@@ -78,6 +79,10 @@ class Recibos
      */
     public static function urlPublica(): string
     {
+        // 0) En Docker: el contenedor "tunel" (cloudflared) informa su dirección pública en /quicktunnel
+        if ($tunel = self::urlTunelDocker()) {
+            return $tunel;
+        }
         $archivo = storage_path('app/url-publica.txt');
         if (is_file($archivo) && preg_match('#^https://[A-Za-z0-9.-]+$#', $url = trim((string) file_get_contents($archivo)))) {
             return $url;
@@ -86,23 +91,37 @@ class Recibos
         return rtrim((string) config('folkcost.url_publica'), '/');
     }
 
-    /** $concepto: 'a' = adelanto, 's' = saldo (pedidos); vacío en cotizaciones. */
-    public static function firmaPago(string $codigo, string $vence, string $concepto = ''): string
+    /** Dirección https://….trycloudflare.com del túnel de Docker (si TUNEL_METRICAS está configurado y responde). */
+    private static function urlTunelDocker(): ?string
     {
-        return substr(hash_hmac('sha256', 'pago|'.$codigo.'|'.$vence.($concepto !== '' ? '|'.$concepto : ''), (string) config('app.key')), 0, 16);
+        $metricas = rtrim((string) config('folkcost.tunel_metricas'), '/');
+        if ($metricas === '') {
+            return null;
+        }
+
+        return Cache::remember('folkcost.url_tunel', 30, function () use ($metricas) {
+            try {
+                $host = Http::timeout(2)->get($metricas.'/quicktunnel')->json('hostname');
+            } catch (\Throwable) {
+                return null;
+            }
+
+            return is_string($host) && preg_match('#^[a-z0-9-]+\.trycloudflare\.com$#', $host) ? 'https://'.$host : null;
+        });
     }
 
-    /** Enlace firmado: nadie puede cambiar el código o la vigencia sin invalidar la firma. */
+    /**
+     * Enlace del QR: solo un token aleatorio (/pago/Xk3…). No lleva el código del pedido ni datos del cliente;
+     * el token se busca en la tabla enlaces_pago. $concepto: 'a' = adelanto, 's' = saldo (pedidos); vacío en cotizaciones.
+     */
     public static function enlacePago(string $codigo, CarbonInterface $vence, string $concepto = ''): string
     {
-        $v = $vence->format('Ymd');
-
-        return self::urlPublica().'/pago/'.rawurlencode($codigo).'?v='.$v.($concepto !== '' ? '&c='.$concepto : '').'&f='.self::firmaPago($codigo, $v, $concepto);
+        return self::urlPublica().'/pago/'.\App\Models\EnlacePago::para($codigo, $concepto, $vence)->token;
     }
 
     public static function recibo(Pedido $pedido): array
     {
-        $pedido->loadMissing(['cliente:id,name,email,telefono', 'vestimenta.danza', 'pagos', 'tienda']);
+        $pedido->loadMissing(['cliente:id,name,email,telefono', 'vestimenta.danza', 'pagos', 'garantia', 'eventoRelacionado']);
         $negocio = Configuracion::todos();
         $enlace = self::enlaceVerificacion($pedido);
 
@@ -114,7 +133,6 @@ class Recibos
                 'ciudad' => $negocio['ciudad'], 'telefono' => $negocio['telefono'], 'whatsapp' => $negocio['whatsapp'], 'correo' => $negocio['correo'],
                 'moneda' => $negocio['moneda'],
             ],
-            'tienda' => $pedido->tienda?->only(['nombre', 'direccion', 'telefono']),
             'cliente' => $pedido->cliente?->only(['name', 'email', 'telefono']),
             'pedido' => [
                 'id' => $pedido->id, 'codigo' => $pedido->codigo, 'tipo' => $pedido->tipo, 'estado' => $pedido->estado,
@@ -132,13 +150,17 @@ class Recibos
             'recargo_atraso' => (float) $pedido->recargo_atraso,
             'cita_en' => $pedido->cita_en?->toIso8601String(),
             // Garantía que el cliente deja al recoger trajes alquilados (se le devuelve al devolverlos)
-            'requisitos_recojo' => $pedido->esAlquiler() ? config('folkcost.requisitos_alquiler') : [],
+            'requisitos_recojo' => $pedido->esAlquiler() ? \App\Support\ReglasGarantia::requisitos((int) $pedido->cantidad) : [],
+            'grupo_grande' => $pedido->esAlquiler() && \App\Support\ReglasGarantia::grupo((int) $pedido->cantidad) === 'grande',
+            'garantia' => $pedido->garantia ? ['documento' => $pedido->garantia->documento, 'objetos_dejados' => $pedido->garantia->objetos_dejados,
+                'monto_efectivo' => $pedido->garantia->monto_efectivo, 'registrada_en' => $pedido->garantia->registrada_en?->toIso8601String(),
+                'devuelta_en' => $pedido->garantia->devuelta_en?->toIso8601String()] : null,
             // Foto del comprobante del pago por QR (solo con sesión: dueño o taller)
             'comprobante_url' => $pedido->comprobante_url,
             'comprobante_estado' => $pedido->comprobante_estado,
             'monto_total' => $pedido->monto_total,
             'adelanto_requerido' => $pedido->adelanto_requerido,
-            'porcentaje_reserva' => (float) config('folkcost.porcentaje_reserva'),
+            'porcentaje_reserva' => $pedido->porcentajeAdelanto(),
             'pagos' => $pedido->pagos->map(fn ($p) => [
                 'fecha' => $p->fecha_pago?->toDateString(), 'tipo' => $p->tipo, 'metodo' => $p->metodo, 'referencia' => $p->referencia, 'monto' => (float) $p->monto,
             ])->values(),
@@ -181,7 +203,7 @@ class Recibos
             'precio_unitario' => (float) $c->precio_unitario,
             'fecha_entrega' => $c->fecha_requerida?->toDateString(),
             'monto_total' => $total,
-            'porcentaje' => (float) config('folkcost.porcentaje_reserva'),
+            'porcentaje' => (float) config('folkcost.porcentaje_adelanto_confeccion'),
             'adelanto' => $adelanto,
             'saldo' => max(0, $total - $adelanto),
             'metodo' => 'Pago con QR',

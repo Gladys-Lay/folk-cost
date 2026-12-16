@@ -7,7 +7,7 @@ import type { Vestimenta } from "../../lib/tipos"
 import { useCarga } from "../../lib/useCarga"
 import { BotonLink, Cargando, Encabezado, ErrorCarga, FotoVestimenta, Insignia, Tabla, Tarjeta, td, th, Vacio } from "../../components/ui"
 
-const CATEGORIAS = ["", "Mujer", "Hombre", "Niño", "Unisex"]
+const CATEGORIAS = ["", "Mujer", "Hombre", "Niño"]
 
 /* Catálogo y categorías en una sola pantalla: pestaña "Trajes" y pestaña "Categorías y danzas". */
 export default function Vestimentas({ soloNinos = false }: { soloNinos?: boolean }) {

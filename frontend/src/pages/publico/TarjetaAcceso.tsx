@@ -30,7 +30,7 @@ export default function TarjetaAcceso({ titulo, descripcion, children, pie, pest
           <rect width="100%" height="100%" fill="url(#rombos)" />
         </svg>
         <div className="absolute inset-0 bg-gradient-to-t from-noche-900 via-noche-900/75 via-35% to-transparent" />
-        <div className="absolute left-6 top-6 rounded-full bg-noche-900/70 px-3 py-1 text-xs font-medium text-white backdrop-blur">Taller de vestimentas folclóricas</div>
+        <div className="absolute left-6 top-6 rounded-full bg-noche-900/70 px-3 py-1 text-xs font-medium text-white backdrop-blur">Zona Los Andes · La Paz</div>
         <div className="absolute inset-x-6 bottom-7 text-white">
           <p className="text-3xl font-bold leading-tight tracking-tight">{frase[0]}<br /><span className="text-marca-400">{frase[1]}</span></p>
           <p className="mt-2 text-sm text-noche-300">Alquila o cotiza la confección de tus trajes y sigue cada paso en línea.</p>

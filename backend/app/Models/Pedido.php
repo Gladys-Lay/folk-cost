@@ -7,6 +7,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 
 class Pedido extends Model
 {
@@ -54,16 +55,28 @@ class Pedido extends Model
         'confeccion' => ['entregado' => 'listo'],
     ];
 
+    /** Estados a los que se puede corregir desde el actual (uno o más pasos hacia atrás). Ej.: Devuelto → [Entregado, Reservado]. */
+    public static function correccionesPosibles(string $tipo, string $estado): array
+    {
+        $lista = [];
+        while ($destino = self::CORRECCIONES[$tipo][$estado] ?? null) {
+            $lista[] = $destino;
+            $estado = $destino;
+        }
+
+        return $lista;
+    }
+
     protected $fillable = [
-        'codigo', 'tipo', 'user_id', 'vestimenta_id', 'cotizacion_id', 'tienda_id', 'evento_id', 'grupo', 'salida', 'nombre_grupo', 'evento', 'cantidad', 'tallas',
+        'codigo', 'tipo', 'user_id', 'vestimenta_id', 'cotizacion_id', 'evento_id', 'grupo', 'salida', 'nombre_grupo', 'otro_evento', 'cantidad', 'tallas',
         'precio_flete', 'costo_materiales', 'costo_mano_obra', 'recargo_grupo', 'ajuste', 'precio_unitario', 'precios_tallas', 'descuento', 'monto_total',
-        'comision_porcentaje', 'comision', 'fecha_entrega', 'fecha_devolucion', 'estado', 'notas_cliente', 'notas_taller',
+        'fecha_entrega', 'fecha_devolucion', 'estado', 'notas_cliente', 'notas_taller',
         'reservado_en', 'entregado_en', 'devuelto_en', 'reserva_confirmada_en', 'comprobante', 'comprobante_en', 'comprobante_estado', 'comprobante_motivo', 'comprobante_revisado_en', 'recibido_por', 'cita_en', 'recargo_atraso',
     ];
 
     protected $hidden = ['comprobante'];
 
-    protected $appends = ['total_pagado', 'saldo', 'atraso', 'adelanto_requerido', 'comprobante_url', 'recargo_atraso_estimado'];
+    protected $appends = ['total_pagado', 'saldo', 'atraso', 'adelanto_requerido', 'comprobante_url', 'recargo_atraso_estimado', 'evento'];
 
     protected function casts(): array
     {
@@ -73,8 +86,6 @@ class Pedido extends Model
             'tallas' => 'array',
             'precios_tallas' => 'array',
             'descuento' => 'float',
-            'comision_porcentaje' => 'float',
-            'comision' => 'float',
             'reserva_confirmada_en' => 'datetime',
             'comprobante_en' => 'datetime',
             'comprobante_revisado_en' => 'datetime',
@@ -155,7 +166,7 @@ class Pedido extends Model
     /** Adelanto para reservar: el 30 % del total (configurable), redondeado al boliviano entero hacia arriba. */
     public function getAdelantoRequeridoAttribute(): float
     {
-        return (float) max(1, (int) ceil(round($this->monto_total * (float) config('folkcost.porcentaje_reserva'), 2)));
+        return (float) max(1, (int) ceil(round($this->monto_total * $this->porcentajeAdelanto(), 2)));
     }
 
     /** El comprobante solo lo ve el dueño del pedido o el taller, por una ruta con sesión (no es público). */
@@ -164,9 +175,10 @@ class Pedido extends Model
         return $this->comprobante ? url("api/comprobantes/{$this->id}") : null;
     }
 
-    public function tienda(): \Illuminate\Database\Eloquent\Relations\BelongsTo
+    /** Nombre del evento: el del calendario (evento_id) o el que escribió el cliente si no está registrado (otro_evento). */
+    public function getEventoAttribute(): ?string
     {
-        return $this->belongsTo(Tienda::class);
+        return $this->evento_id ? $this->eventoRelacionado?->nombre : $this->otro_evento;
     }
 
     public function eventoRelacionado(): \Illuminate\Database\Eloquent\Relations\BelongsTo
@@ -214,8 +226,19 @@ class Pedido extends Model
         return $this->belongsToMany(Prenda::class, 'pedido_prendas')->withPivot('salida')->withTimestamps()->orderBy('prendas.codigo');
     }
 
+    public function garantia(): HasOne
+    {
+        return $this->hasOne(Garantia::class);
+    }
+
     public function pagos(): HasMany
     {
         return $this->hasMany(Pago::class)->orderBy('fecha_pago')->orderBy('id');
+    }
+
+    /** Alquiler: % de reserva. Confección: % de adelanto para empezar a confeccionar (ambos en Configuración). */
+    public function porcentajeAdelanto(): float
+    {
+        return (float) config($this->tipo === 'confeccion' ? 'folkcost.porcentaje_adelanto_confeccion' : 'folkcost.porcentaje_reserva');
     }
 }

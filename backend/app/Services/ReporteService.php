@@ -3,6 +3,8 @@
 namespace App\Services;
 
 use App\Models\Acceso;
+use App\Models\Garantia;
+use App\Support\ReglasGarantia;
 use App\Models\Pago;
 use App\Models\Pedido;
 use App\Models\Prenda;
@@ -32,7 +34,6 @@ class ReporteService
         'consultas' => 'Consultas desde la web',
         'materiales' => 'Materiales usados en confecciones',
         'stock-bajo' => 'Materiales con stock bajo',
-        'tiendas' => 'Tiendas afiliadas: alquileres y comisión',
         'mas-alquilados' => 'Trajes más alquilados',
     ];
 
@@ -60,7 +61,6 @@ class ReporteService
             'cotizaciones_esperando' => \App\Models\Cotizacion::where('estado', 'enviada')->count(),
             'consultas_nuevas' => \App\Models\Consulta::where('estado', 'nueva')->count(),
             'comprobantes_por_revisar' => Pedido::where('estado', 'pendiente')->whereNotNull('comprobante_en')->count(),
-            'tiendas_activas' => DB::table('tiendas')->where('activo', true)->count(),
             'mas_alquilados' => DB::table('pedidos')->where('pedidos.tipo', 'alquiler')->where('pedidos.estado', '!=', 'cancelado')
                 ->join('vestimentas', 'vestimentas.id', '=', 'pedidos.vestimenta_id')
                 ->groupBy('vestimentas.id', 'vestimentas.nombre')->select('vestimentas.id', 'vestimentas.nombre')
@@ -88,6 +88,28 @@ class ReporteService
             'lista_atrasados' => $lista(Pedido::atrasados()->orderBy('fecha_entrega')),
             'proximos_recojos' => $lista(Pedido::whereIn('estado', ['pendiente', 'reservado', 'en_confeccion', 'listo'])
                 ->whereBetween('fecha_entrega', [$hoy->toDateString(), $hoy->copy()->addDays(10)->toDateString()])->orderBy('fecha_entrega')),
+            'garantias' => $this->garantiasEnCustodia($hoy),
+        ];
+    }
+
+    /** Garantías que la tienda tiene guardadas (reemplazan al "sobre"): cuántas, cuánto efectivo, cuáles vencen hoy o están atrasadas. */
+    private function garantiasEnCustodia($hoy): array
+    {
+        $hoyStr = $hoy->toDateString();
+        $todas = Garantia::whereNull('devuelta_en')->with(['pedido:id,codigo,user_id,cantidad,fecha_devolucion,estado', 'pedido.cliente:id,name'])->get()
+            ->filter(fn ($g) => $g->pedido)->sortBy(fn ($g) => $g->pedido->fecha_devolucion?->toDateString() ?? '9999');
+
+        return [
+            'en_tienda' => $todas->count(),
+            'efectivo' => round($todas->sum('monto_efectivo'), 2),
+            'hoy' => $todas->filter(fn ($g) => $g->pedido->fecha_devolucion?->toDateString() === $hoyStr)->count(),
+            'atrasadas' => $todas->filter(fn ($g) => $g->pedido->fecha_devolucion && $g->pedido->fecha_devolucion->toDateString() < $hoyStr)->count(),
+            'lista' => $todas->take(8)->map(fn ($g) => [
+                'pedido_id' => $g->pedido->id, 'codigo' => $g->pedido->codigo, 'cliente' => $g->pedido->cliente?->name,
+                'grupo' => ReglasGarantia::grupo((int) $g->pedido->cantidad), 'resumen' => $g->resumen(), 'efectivo' => $g->monto_efectivo,
+                'devolucion' => $g->pedido->fecha_devolucion?->toDateString(),
+                'atrasada' => $g->pedido->fecha_devolucion && $g->pedido->fecha_devolucion->toDateString() < $hoyStr,
+            ])->values(),
         ];
     }
 
@@ -136,7 +158,6 @@ class ReporteService
             'pedidos-periodo' => $this->pedidosPeriodo($desde, $hasta, $agrupar),
             'materiales' => $this->materiales($desde, $hasta),
             'stock-bajo' => $this->stockBajo(),
-            'tiendas' => $this->tiendas($desde, $hasta),
             'mas-alquilados' => $this->masAlquilados($desde, $hasta),
             default => abort(404, 'Reporte no encontrado.'),
         };
@@ -491,41 +512,6 @@ class ReporteService
         ];
     }
 
-    /** Por tienda afiliada (y el taller propio): alquileres, prendas, monto, comisión y lo que le corresponde a la tienda. */
-    private function tiendas(CarbonImmutable $desde, CarbonImmutable $hasta): array
-    {
-        $porTienda = DB::table('pedidos')->where('pedidos.estado', '!=', 'cancelado')
-            ->whereBetween('pedidos.created_at', [$desde, $hasta])
-            ->selectRaw('pedidos.tienda_id, count(*) as alquileres, sum(pedidos.cantidad) as prendas, sum(pedidos.monto_total) as monto, sum(pedidos.comision) as comision')
-            ->groupBy('pedidos.tienda_id')->get()->keyBy(fn ($r) => $r->tienda_id ?? 0);
-
-        $tiendas = DB::table('tiendas')->orderBy('nombre')->get();
-        $filas = [];
-        foreach ($tiendas as $t) {
-            $x = $porTienda[$t->id] ?? null;
-            $monto = (float) ($x->monto ?? 0);
-            $comision = (float) ($x->comision ?? 0);
-            $filas[] = ['tienda' => $t->nombre, 'telefono' => $t->telefono, 'direccion' => $t->direccion,
-                'porcentaje' => round($t->comision * 100, 1).' %', 'estado' => $t->activo ? 'Activa' : 'Inactiva',
-                'alquileres' => (int) ($x->alquileres ?? 0), 'prendas' => (int) ($x->prendas ?? 0),
-                'monto' => $monto, 'comision' => $comision, 'para_tienda' => round($monto - $comision, 2)];
-        }
-        $propio = $porTienda[0] ?? null;
-        $filas[] = ['tienda' => 'Taller Folk Cost (propio)', 'telefono' => '—', 'direccion' => '—', 'porcentaje' => '—', 'estado' => 'Propio',
-            'alquileres' => (int) ($propio->alquileres ?? 0), 'prendas' => (int) ($propio->prendas ?? 0),
-            'monto' => (float) ($propio->monto ?? 0), 'comision' => 0.0, 'para_tienda' => 0.0];
-
-        return [
-            'descripcion' => 'Pedidos por tienda afiliada en el periodo (sin cancelados): monto total, comisión de Folk Cost y lo que le corresponde a cada tienda.',
-            'columnas' => [$this->col('tienda', 'Tienda'), $this->col('telefono', 'Celular'), $this->col('estado', 'Estado'), $this->col('porcentaje', 'Comisión'),
-                $this->col('alquileres', 'Pedidos', 'num'), $this->col('prendas', 'Prendas', 'num'), $this->col('monto', 'Monto', 'bs'),
-                $this->col('comision', 'Comisión Folk Cost', 'bs'), $this->col('para_tienda', 'Para la tienda', 'bs')],
-            'filas' => $filas,
-            'totales' => ['tienda' => count($tiendas).' tiendas afiliadas'] + $this->sumar($filas, ['alquileres', 'prendas', 'monto', 'comision', 'para_tienda']),
-            'grafico' => ['etiqueta' => 'tienda', 'valor' => 'monto', 'titulo' => 'Monto por tienda', 'agrupar' => false, 'formato' => 'bs'],
-        ];
-    }
-
     /** Ranking de trajes por cantidad de alquileres en el periodo. */
     private function masAlquilados(CarbonImmutable $desde, CarbonImmutable $hasta): array
     {
@@ -533,20 +519,19 @@ class ReporteService
             ->whereBetween('pedidos.created_at', [$desde, $hasta])
             ->join('vestimentas', 'vestimentas.id', '=', 'pedidos.vestimenta_id')
             ->join('danzas', 'danzas.id', '=', 'vestimentas.danza_id')
-            ->leftJoin('tiendas', 'tiendas.id', '=', 'vestimentas.tienda_id')
-            ->groupBy('vestimentas.id', 'vestimentas.nombre', 'vestimentas.tipo', 'danzas.nombre', 'tiendas.nombre')
-            ->select('vestimentas.nombre as traje', 'vestimentas.tipo as categoria', 'danzas.nombre as danza', 'tiendas.nombre as tienda')
+            ->groupBy('vestimentas.id', 'vestimentas.nombre', 'vestimentas.tipo', 'danzas.nombre')
+            ->select('vestimentas.nombre as traje', 'vestimentas.tipo as categoria', 'danzas.nombre as danza')
             ->selectRaw('count(*) as veces, sum(pedidos.cantidad) as prendas, sum(pedidos.monto_total) as monto')
             ->orderByDesc('veces')->orderByDesc('prendas')->get()
             ->values()
             ->map(fn ($r, $i) => ['puesto' => $i + 1, 'traje' => $r->traje, 'danza' => $r->danza, 'categoria' => $r->categoria === 'Unisex' ? 'Ambos' : $r->categoria,
-                'tienda' => $r->tienda ?? 'Folk Cost', 'veces' => (int) $r->veces, 'prendas' => (int) $r->prendas, 'monto' => (float) $r->monto])
+                'veces' => (int) $r->veces, 'prendas' => (int) $r->prendas, 'monto' => (float) $r->monto])
             ->all();
 
         return [
             'descripcion' => 'Trajes ordenados por cuántas veces se alquilaron en el periodo (sin cancelados).',
             'columnas' => [$this->col('puesto', '#', 'num'), $this->col('traje', 'Traje'), $this->col('danza', 'Danza'), $this->col('categoria', 'Categoría'),
-                $this->col('tienda', 'Tienda'), $this->col('veces', 'Veces alquilado', 'num'), $this->col('prendas', 'Prendas', 'num'), $this->col('monto', 'Monto', 'bs')],
+                $this->col('veces', 'Veces alquilado', 'num'), $this->col('prendas', 'Prendas', 'num'), $this->col('monto', 'Monto', 'bs')],
             'filas' => $filas,
             'totales' => ['traje' => count($filas).' trajes'] + $this->sumar($filas, ['veces', 'prendas', 'monto']),
             'grafico' => ['etiqueta' => 'traje', 'valor' => 'veces', 'titulo' => 'Veces alquilado', 'agrupar' => false, 'formato' => 'num'],

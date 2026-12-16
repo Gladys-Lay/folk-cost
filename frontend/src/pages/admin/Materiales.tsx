@@ -68,7 +68,7 @@ export default function Materiales() {
                   <td className={`${td} text-right tabular-nums`}>{bs(m.precio_unitario)} <span className="text-xs text-gray-400">/{m.unidad}</span></td>
                   <td className={`${td} text-right tabular-nums ${m.stock_bajo ? "font-semibold text-red-600" : ""}`}>{num(m.stock)} {m.unidad}</td>
                   <td className={`${td} text-right tabular-nums text-gray-500`}>{num(m.stock_minimo)}</td>
-                  <td className={td}>{!m.activo ? <Insignia>Inactivo</Insignia> : m.stock_bajo ? <Insignia tono="rojo">Stock bajo</Insignia> : <Insignia tono="verde">OK</Insignia>}</td>
+                  <td className={td}>{!m.activo ? <Insignia>Deshabilitado</Insignia> : m.stock_bajo ? <Insignia tono="rojo">Stock bajo</Insignia> : <Insignia tono="verde">OK</Insignia>}</td>
                   <td className={`${td} text-right`}>
                     <span className="inline-flex gap-3">
                       <button className="text-sm font-semibold text-marca-600 hover:text-marca-700" onClick={() => { setErrorStock(""); setStock({ material: m, tipo: "entrada", cantidad: "", motivo: "" }) }}>Stock ±</button>

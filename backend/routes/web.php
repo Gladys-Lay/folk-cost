@@ -9,8 +9,8 @@ Route::get('/', fn () => response()->json([
     'mensaje' => 'Backend funcionando. La API está en /api (ej.: /api/catalogo/vestimentas).',
 ]));
 
-Route::get('/imagenes/{ruta}', ImagenController::class)->where('ruta', '(vestimentas|tiendas|eventos|carrusel|qr)/[A-Za-z0-9._-]+');
+Route::get('/imagenes/{ruta}', ImagenController::class)->where('ruta', '(vestimentas|eventos|carrusel|qr)/[A-Za-z0-9._-]+');
 
-// Página que se abre al escanear el QR de pago con cualquier lector (enlace firmado: ?v=vigencia&f=firma)
-Route::get('/pago/{codigo}', PagoQrController::class)->where('codigo', '[A-Za-z0-9-]+')->middleware('throttle:60,1');
-Route::post('/pago/{codigo}/pagar', [PagoQrController::class, 'pagar'])->where('codigo', '[A-Za-z0-9-]+')->middleware('throttle:10,1');
+// Página que se abre al escanear el QR de pago (solo un token aleatorio: sin código de pedido ni datos del cliente)
+Route::get('/pago/{token}', PagoQrController::class)->where('token', '[A-Za-z0-9-]+')->middleware('throttle:60,1');
+Route::post('/pago/{token}/pagar', [PagoQrController::class, 'pagar'])->where('token', '[A-Za-z0-9-]+')->middleware('throttle:10,1');

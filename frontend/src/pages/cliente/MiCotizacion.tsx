@@ -6,6 +6,7 @@ import type { Cotizacion } from "../../lib/tipos"
 import { useCarga } from "../../lib/useCarga"
 import CitaAdelantoCotizacion from "../../components/pedido/CitaAdelantoCotizacion"
 import { Alerta, Boton, BotonLink, Cargando, Dato, Encabezado, ErrorCarga, Insignia, Modal, Tabla, Tarjeta, td, th, useAvisar } from "../../components/ui"
+import DisenoElegido from "../../components/confeccion/DisenoElegido"
 
 /* Cotización de confección: el cliente revisa el precio que envió el taller y la acepta o rechaza. */
 export default function MiCotizacion() {
@@ -46,12 +47,16 @@ export default function MiCotizacion() {
       {c.estado === "enviada" && (
         <div className="mb-4 rounded-2xl border border-marca-200 bg-marca-50 p-5">
           <p className="font-serif text-xl font-bold text-noche-900">Tu cotización está lista: {bs(c.monto_total)}</p>
-          <p className="mt-1 text-sm text-gray-700">Vale hasta el <strong>{fecha(c.valida_hasta)}</strong>. Al aceptarla se crea tu pedido de confección. También puedes agendar una cita para verla en detalle y pagar el adelanto con QR (abajo, junto al precio).</p>
+          <p className="mt-1 text-sm text-gray-700">Vale hasta el <strong>{fecha(c.valida_hasta)}</strong>. Para confirmarla paga el adelanto con QR y sube el comprobante (abajo, junto al precio): el taller lo revisa y, al aceptarlo, tu pedido pasa a confección. También puedes agendar una cita para verla en detalle.</p>
           {c.mensaje_taller && <p className="mt-3 rounded-lg bg-white px-4 py-3 text-sm text-gray-700"><strong>Mensaje del taller:</strong> {c.mensaje_taller}</p>}
-          <div className="mt-4 flex flex-wrap gap-2">
-            <Boton onClick={() => setConfirmar(true)}>Aceptar cotización</Boton>
-            <Boton variante="secundario" onClick={() => setConfirmar(false)}>Rechazar</Boton>
-          </div>
+          {c.adelanto_estado === "revision" ? (
+            <p className="mt-3 rounded-lg bg-amber-50 px-4 py-2 text-sm font-medium text-amber-900 ring-1 ring-amber-200">⏳ Enviaste el adelanto: el taller lo está revisando para confirmar tu pedido.</p>
+          ) : (
+            <div className="mt-4 flex flex-wrap gap-2">
+              <a href="#adelanto" className="inline-flex items-center rounded-lg bg-marca-500 px-4 py-2 text-sm font-semibold text-noche-900 shadow-sm hover:bg-marca-400">Pagar adelanto ({bs(c.adelanto_requerido)})</a>
+              <Boton variante="secundario" onClick={() => setConfirmar(false)}>Rechazar</Boton>
+            </div>
+          )}
         </div>
       )}
       {c.estado === "aceptada" && c.pedido && <div className="mb-4"><Alerta tipo="exito">Aceptaste esta cotización. <BotonLink to={`/mis-pedidos/${c.pedido.id}`} variante="fantasma">Ver tu pedido de confección →</BotonLink></Alerta></div>}
@@ -70,6 +75,8 @@ export default function MiCotizacion() {
             </div>
             {c.notas_cliente && <p className="mt-4 rounded-lg bg-gray-50 px-4 py-3 text-sm text-gray-700">“{c.notas_cliente}”</p>}
           </Tarjeta>
+          {!!c.colores?.length && <Tarjeta titulo="Telas y colores que elegiste"><DisenoElegido colores={c.colores} /></Tarjeta>}
+
           <Tarjeta titulo="Materiales por prenda" sinPadding>
             <ul className="divide-y divide-gray-100 sm:hidden">
               {k.lineas.map((l) => (

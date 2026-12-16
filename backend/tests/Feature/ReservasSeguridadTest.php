@@ -4,7 +4,6 @@ namespace Tests\Feature;
 
 use App\Models\Pedido;
 use App\Models\Prenda;
-use App\Models\Tienda;
 use App\Models\User;
 use App\Models\Vestimenta;
 use App\Notifications\CodigoOtp;
@@ -20,8 +19,8 @@ use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
 
-/** Tiendas afiliadas, ofertas, precio por talla, reserva del 30 % con OTP y QR, recibo, correcciones, respaldos y seguridad. */
-class TiendasReservasSeguridadTest extends TestCase
+/** Un solo negocio (sin comisión), ofertas, precio por talla, reserva del 30 % con OTP y QR, recibo, correcciones, respaldos y seguridad. */
+class ReservasSeguridadTest extends TestCase
 {
     use RefreshDatabase;
 
@@ -107,37 +106,37 @@ class TiendasReservasSeguridadTest extends TestCase
         ])->assertUnprocessable()->assertJsonValidationErrors(['precio_salida_1', 'oferta', 'recargo_tallas']);
     }
 
-    public function test_tienda_afiliada_con_comision_y_reportes(): void
+    public function test_un_solo_negocio_sin_comision_y_evento_sin_duplicar(): void
     {
-        $this->actingAs($this->admin, 'sanctum')->post('/api/admin/tiendas', [
-            'nombre' => 'X', 'giro' => '', 'direccion' => 'abc', 'ciudad' => 'La Paz', 'telefono' => '12345', 'comision' => 0.9,
-        ], ['Accept' => 'application/json'])->assertUnprocessable()->assertJsonValidationErrors(['nombre', 'giro', 'direccion', 'telefono', 'comision']);
-
-        $id = $this->actingAs($this->admin, 'sanctum')->post('/api/admin/tiendas', [
-            'nombre' => 'Morenadas Chijini', 'giro' => 'Alquiler de trajes', 'direccion' => 'Calle Tumusla 100', 'ciudad' => 'La Paz',
-            'telefono' => '71112233', 'comision' => 0.20, 'danzas' => json_encode([\App\Models\Danza::where('nombre', 'Morenada')->value('id')]),
-            'qr_pago' => UploadedFile::fake()->image('qr.png', 300, 300),
-        ], ['Accept' => 'application/json'])->assertCreated()->json('tienda.id');
-        $tienda = Tienda::find($id);
-        $this->assertNotNull($tienda->qr_url);
+        // Ya no hay tiendas afiliadas ni comisión: el sistema es de un solo negocio
+        $this->getJson('/api/tiendas')->assertNotFound();
+        $this->assertFalse(\Illuminate\Support\Facades\Schema::hasTable('tiendas'));
+        $this->assertFalse(\Illuminate\Support\Facades\Schema::hasColumn('pedidos', 'comision'));
 
         $v = Vestimenta::where('nombre', 'Traje de Moreno')->first();
-        $v->update(['tienda_id' => $id, 'oferta' => 0]);
-        $p = $this->alquiler($v, ['M' => 2], $this->salidaCon($v, 'M', 2));
-        $this->assertSame($id, $p->tienda_id);
-        $this->assertEquals(round($p->monto_total * 0.20), $p->comision);
+        $v->update(['oferta' => 0]);
+        $evento = \App\Models\Evento::where('activo', true)->first();
+        $crear = fn (string $nombre) => Pedido::find($this->actingAs($this->cliente, 'sanctum')->postJson('/api/mis-pedidos', [
+            'vestimenta_id' => $v->id, 'salida' => $this->salidaCon($v, 'M', 1), 'tallas' => ['M' => 1], 'evento' => $nombre,
+            'fecha_entrega' => now()->addDays(3)->toDateString(), 'fecha_devolucion' => now()->addDays(4)->toDateString(),
+        ])->assertCreated()->json('pedido.id'));
 
-        // Público: sin comisión ni QR
-        $publica = collect($this->getJson('/api/tiendas')->json())->firstWhere('id', $id);
-        $this->assertArrayNotHasKey('comision', $publica);
-        $this->assertSame(['Morenada'], array_column($publica['danzas'], 'nombre'));
+        // Escrito igual que un evento del calendario (sin importar mayúsculas) → se enlaza al evento, sin copiar el nombre
+        $p = $crear(mb_strtoupper($evento->nombre));
+        $this->assertSame($evento->id, $p->evento_id);
+        $this->assertNull($p->otro_evento);
+        $this->assertSame($evento->nombre, $p->evento);
+        // Un evento que no está registrado → solo su nombre, sin evento_id
+        $q = $crear('Aniversario del colegio Ayacucho');
+        $this->assertNull($q->evento_id);
+        $this->assertSame('Aniversario del colegio Ayacucho', $q->evento);
+        // Buscar en el panel encuentra los dos casos
+        $this->actingAs($this->admin, 'sanctum')->getJson('/api/admin/pedidos?q=ayacucho')->assertOk()->assertJsonPath('data.0.id', $q->id);
+        $this->assertContains($p->id, array_column($this->actingAs($this->admin, 'sanctum')->getJson('/api/admin/pedidos?q='.urlencode($evento->nombre))->json('data'), 'id'));
 
-        $r = $this->actingAs($this->admin, 'sanctum')->getJson('/api/admin/reportes/tiendas')->assertOk();
-        $fila = collect($r->json('filas'))->firstWhere('tienda', 'Morenadas Chijini');
-        $this->assertSame(1, $fila['alquileres']);
-        $this->assertEquals($p->monto_total - $p->comision, $fila['para_tienda']);
         $mas = $this->actingAs($this->admin, 'sanctum')->getJson('/api/admin/reportes/mas-alquilados')->assertOk()->json('filas');
         $this->assertSame('Traje de Moreno', $mas[0]['traje']);
+        $this->assertArrayNotHasKey('tienda', $mas[0]);
     }
 
     public function test_reserva_con_otp_qr_comprobante_y_recibo(): void
@@ -211,15 +210,15 @@ class TiendasReservasSeguridadTest extends TestCase
         $v = Vestimenta::where('nombre', 'Traje de Caporal')->first();
         $p = $this->alquiler($v, ['M' => 1], $this->salidaCon($v, 'M', 1));
         $this->actingAs($this->admin, 'sanctum')->postJson("/api/admin/pedidos/{$p->id}/pagos", ['monto' => (int) $p->monto_total, 'metodo' => 'efectivo', 'fecha_pago' => now()->toDateString()])->assertCreated();
-        $this->actingAs($this->admin, 'sanctum')->patchJson("/api/admin/pedidos/{$p->id}/estado", ['estado' => 'entregado', 'recibido_por' => 'Juan 123'])
+        $this->actingAs($this->admin, 'sanctum')->patchJson("/api/admin/pedidos/{$p->id}/estado", ['estado' => 'entregado', 'recibido_por' => 'Juan 123', 'garantia' => ['tipo_documento' => 'carnet']])
             ->assertUnprocessable()->assertJsonValidationErrors('recibido_por');
-        $this->actingAs($this->admin, 'sanctum')->patchJson("/api/admin/pedidos/{$p->id}/estado", ['estado' => 'entregado', 'recibido_por' => 'Juan Pérez'])->assertOk();
+        $this->actingAs($this->admin, 'sanctum')->patchJson("/api/admin/pedidos/{$p->id}/estado", ['estado' => 'entregado', 'recibido_por' => 'Juan Pérez', 'garantia' => ['tipo_documento' => 'carnet_factura_luz', 'monto_efectivo' => 50]])->assertOk();
         $this->assertSame('alquilada', $p->prendas()->first()->estado);
 
         // Editar el registro de la entrega
         $this->actingAs($this->admin, 'sanctum')->patchJson("/api/admin/pedidos/{$p->id}/entrega", ['entregado_en' => now()->addDay()->toIso8601String(), 'recibido_por' => 'Ana'])
             ->assertUnprocessable()->assertJsonValidationErrors('entregado_en');
-        $this->actingAs($this->admin, 'sanctum')->patchJson("/api/admin/pedidos/{$p->id}/entrega", ['entregado_en' => now()->subHour()->toIso8601String(), 'recibido_por' => 'Ana Pérez', 'motivo' => 'Recogió la hermana'])->assertOk();
+        $this->actingAs($this->admin, 'sanctum')->patchJson("/api/admin/pedidos/{$p->id}/entrega", ['entregado_en' => now()->subSecond()->toIso8601String(), 'recibido_por' => 'Ana Pérez', 'motivo' => 'Recogió la hermana'])->assertOk();
         $this->assertSame('Ana Pérez', $p->fresh()->recibido_por);
 
         // Se marcó entregado por error → vuelve a reservado y las prendas a "reservada"
@@ -313,7 +312,7 @@ class TiendasReservasSeguridadTest extends TestCase
         $this->assertArrayNotHasKey('qr_pago', $r->json());
         // El cliente no puede entrar al panel ni cambiar precios
         $this->actingAs($this->cliente, 'sanctum')->getJson('/api/admin/configuracion')->assertForbidden();
-        $this->actingAs($this->cliente, 'sanctum')->postJson('/api/admin/tiendas', [])->assertForbidden();
+        $this->actingAs($this->cliente, 'sanctum')->postJson('/api/admin/eventos', [])->assertForbidden();
     }
 
     public function test_finalizar_reserva_envia_cita_y_adelantos_qr_solo_lectura(): void
@@ -345,12 +344,12 @@ class TiendasReservasSeguridadTest extends TestCase
 
         // El taller aprueba el comprobante y el adelanto aparece en el registro de solo lectura
         $this->actingAs($this->admin, 'sanctum')->postJson("/api/admin/pedidos/{$p->id}/comprobante/aprobar", [])->assertOk();
-        $r = $this->actingAs($this->admin, 'sanctum')->getJson('/api/admin/adelantos-qr')->assertOk();
+        $r = $this->actingAs($this->admin, 'sanctum')->getJson('/api/admin/pagos')->assertOk();
         $this->assertSame('Cliente de prueba', $r->json('pagos.data.0.pedido.cliente.name'));
         $this->assertEquals($p->adelanto_requerido, $r->json('pagos.data.0.monto'));
-        $this->actingAs($this->admin, 'sanctum')->putJson('/api/admin/adelantos-qr', [])->assertStatus(405);
-        $this->actingAs($this->admin, 'sanctum')->deleteJson('/api/admin/adelantos-qr')->assertStatus(405);
-        $this->actingAs($this->cliente, 'sanctum')->getJson('/api/admin/adelantos-qr')->assertForbidden();
+        $this->actingAs($this->admin, 'sanctum')->putJson('/api/admin/pagos', [])->assertStatus(405);
+        $this->actingAs($this->admin, 'sanctum')->deleteJson('/api/admin/pagos')->assertStatus(405);
+        $this->actingAs($this->cliente, 'sanctum')->getJson('/api/admin/pagos')->assertForbidden();
     }
 
     public function test_terminos_obligatorios_y_recargo_por_atraso(): void
@@ -367,7 +366,7 @@ class TiendasReservasSeguridadTest extends TestCase
         $v->update(['oferta' => 0]);
         $p = $this->alquiler($v, ['M' => 1], $this->salidaCon($v, 'M', 1));
         $this->actingAs($this->admin, 'sanctum')->postJson("/api/admin/pedidos/{$p->id}/pagos", ['monto' => (int) $p->monto_total, 'metodo' => 'efectivo', 'fecha_pago' => now()->toDateString()])->assertCreated();
-        $this->actingAs($this->admin, 'sanctum')->patchJson("/api/admin/pedidos/{$p->id}/estado", ['estado' => 'entregado', 'recibido_por' => 'Juan Pérez'])->assertOk();
+        $this->actingAs($this->admin, 'sanctum')->patchJson("/api/admin/pedidos/{$p->id}/estado", ['estado' => 'entregado', 'recibido_por' => 'Juan Pérez', 'garantia' => ['tipo_documento' => 'carnet_factura_luz', 'monto_efectivo' => 50]])->assertOk();
         \Illuminate\Support\Carbon::setTestNow(now()->addDays(6));
         $this->assertSame('devolucion', $p->fresh()->atraso);
         $this->assertEquals(round($p->monto_total * 0.10), $p->fresh()->recargo_atraso_estimado);

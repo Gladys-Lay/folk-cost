@@ -1,17 +1,17 @@
-import { useEffect, useState, type FormEvent } from "react"
+import { useEffect, useMemo, useState, type FormEvent } from "react"
 import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom"
 import { api, ApiError, mensajeDe } from "../../lib/api"
 import { useAuth } from "../../lib/auth"
-import { bs, fecha, hoyISO, num, sumarDias } from "../../lib/formato"
+import { bs, fecha, hoyISO, sumarDias } from "../../lib/formato"
 import { enlaceWhatsapp, useNegocio } from "../../lib/negocio"
 import type { CalculoConfeccion, Cotizacion, Reglas, Vestimenta } from "../../lib/tipos"
 import { useCarga } from "../../lib/useCarga"
 import { limpiar, type Errores } from "../../lib/validar"
 import { Alerta, AreaTexto, Boton, Campo, Cargando, Entrada, FotoVestimenta, Selector, useAvisar } from "../../components/ui"
+import CampoEvento, { cuerpoEvento, SIN_EVENTO, type EventoElegido } from "../../components/pedido/CampoEvento"
+import DisenaTraje, { armarPiezas, type ComponenteReceta, type Tono } from "../../components/confeccion/DisenaTraje"
 
-interface Opcion { id: number; nombre: string; precio_unitario: number; unidad: string }
-interface Componente { receta_id: number; componente: string; cantidad: number; personalizable: boolean; material: { id: number; nombre: string; unidad: string; precio_unitario: number }; opciones: Opcion[] }
-interface Detalle { vestimenta: Vestimenta; componentes: Componente[]; reglas: Reglas }
+interface Detalle { vestimenta: Vestimenta; componentes: ComponenteReceta[]; reglas: Reglas; tonos: Tono[] }
 
 const CATEGORIAS: [string, string][] = [["Niño", "Niño / infantil"], ["Mujer", "Mujer"], ["Hombre", "Varón"], ["Unisex", "Ambos"]]
 
@@ -19,7 +19,7 @@ const PASOS = [
   ["Solicitas", "Eliges el traje, las tallas y los materiales. Ves un precio estimado al instante."],
   ["Revisamos", "El taller revisa el cálculo (materiales y mano de obra) y puede ajustarlo."],
   ["Te cotizamos", "Recibes la cotización por correo y en tu panel, con su fecha de validez."],
-  ["Confeccionamos", "La aceptas, dejas el adelanto y sigues la confección paso a paso."],
+  ["Confeccionamos", "Pagas el adelanto por QR, el taller lo acepta y sigues la confección paso a paso."],
 ]
 
 /* Confección por cantidad: fraternidades, bloques y grupos que necesitan trajes nuevos. */
@@ -53,15 +53,27 @@ export default function Confeccion() {
   const [detalle, setDetalle] = useState<Detalle | null>(null)
   const [tallas, setTallas] = useState<Record<string, string>>({})
   const [elecciones, setElecciones] = useState<Record<number, number>>({})
-  const [form, setForm] = useState({ nombre_grupo: "", evento: "", fecha_requerida: "", notas_cliente: "" })
+  const [colores, setColores] = useState<Record<string, string>>({})
+  const [form, setForm] = useState({ nombre_grupo: "", fecha_requerida: "", notas_cliente: "" })
+  const [evento, setEvento] = useState<EventoElegido>(SIN_EVENTO)
   const [calculo, setCalculo] = useState<CalculoConfeccion | null>(null)
   const [errores, setErrores] = useState<Errores>({})
   const [enviando, setEnviando] = useState(false)
 
   useEffect(() => {
-    setDetalle(null); setTallas({}); setElecciones({}); setCalculo(null)
+    setDetalle(null); setTallas({}); setElecciones({}); setColores({}); setCalculo(null)
     if (vestimentaId) api<Detalle>(`/catalogo/vestimentas/${vestimentaId}`).then(setDetalle).catch(() => setDetalle(null))
   }, [vestimentaId])
+
+  // Piezas del traje con la tela elegida; si un tono ya no viene en la tela nueva, se pasa al primero disponible
+  const piezas = useMemo(() => armarPiezas(detalle?.componentes ?? [], elecciones), [detalle, elecciones])
+  useEffect(() => {
+    setColores((antes) => {
+      const ahora: Record<string, string> = {}
+      for (const p of piezas) if (p.filaTela && p.coloresDisponibles.length) ahora[p.nombre] = p.coloresDisponibles.includes(antes[p.nombre]) ? antes[p.nombre] : p.coloresDisponibles[0]
+      return JSON.stringify(ahora) === JSON.stringify(antes) ? antes : ahora
+    })
+  }, [piezas])
 
   const cantidad = Object.values(tallas).reduce((s, x) => s + (Number(x) || 0), 0)
   useEffect(() => {
@@ -93,9 +105,9 @@ export default function Confeccion() {
       const r = await api<{ message: string; cotizacion: Cotizacion }>("/mis-pedidos/cotizaciones", {
         method: "POST",
         body: {
-          vestimenta_id: Number(vestimentaId), elecciones,
+          vestimenta_id: Number(vestimentaId), elecciones, colores,
           tallas: Object.fromEntries(Object.entries(tallas).map(([t, x]) => [t, Number(x) || 0]).filter(([, x]) => Number(x) > 0)),
-          nombre_grupo: form.nombre_grupo.trim() || null, evento: form.evento.trim() || null,
+          nombre_grupo: form.nombre_grupo.trim() || null, ...cuerpoEvento(evento),
           fecha_requerida: form.fecha_requerida, notas_cliente: form.notas_cliente.trim() || null,
         },
       })
@@ -156,7 +168,7 @@ export default function Confeccion() {
                 </Campo>
               )}
               <Campo etiqueta="Fraternidad, bloque o grupo (opcional)"><Entrada maxLength={120} value={form.nombre_grupo} onChange={(e) => setForm({ ...form, nombre_grupo: e.target.value })} placeholder="Ej.: Fraternidad Morenada Central" /></Campo>
-              <Campo etiqueta="Evento (opcional)"><Entrada maxLength={120} value={form.evento} onChange={(e) => setForm({ ...form, evento: e.target.value })} placeholder="Gran Poder, entrada universitaria..." /></Campo>
+              <CampoEvento valor={evento} alCambiar={setEvento} className="sm:col-span-2" />
             </div>
             {v && (
               <div className="mt-4 flex items-center gap-4 rounded-xl bg-gray-50 p-3">
@@ -169,7 +181,16 @@ export default function Confeccion() {
           {!vestimentaId ? null : !detalle ? <Cargando /> : (
             <>
               <div className="rounded-2xl border border-gray-200 bg-white p-6">
-                <h2 className="font-serif text-xl font-bold text-noche-900">2. Prendas por talla</h2>
+                <h2 className="font-serif text-xl font-bold text-noche-900">2. Elige telas y colores</h2>
+                <p className="mb-4 text-sm text-gray-500">Elige una pieza y cambia su <strong>tela</strong> y su <strong>tono</strong>. Los tonos con candado no vienen en esa tela.</p>
+                <DisenaTraje traje={{ nombre: detalle.vestimenta.nombre, danza: detalle.vestimenta.danza?.nombre, tipo: detalle.vestimenta.tipo, fotos: [detalle.vestimenta.imagen_url, ...(detalle.vestimenta.fotos ?? []).map((f) => f.url)].filter(Boolean) as string[] }}
+                  piezas={piezas} tonos={detalle.tonos ?? []} elecciones={elecciones}
+                  alElegirTela={(fila, material) => setElecciones({ ...elecciones, [fila]: material })}
+                  colores={colores} alElegirColor={(pieza, tono) => setColores({ ...colores, [pieza]: tono })} />
+              </div>
+
+              <div className="rounded-2xl border border-gray-200 bg-white p-6">
+                <h2 className="font-serif text-xl font-bold text-noche-900">3. Prendas por talla</h2>
                 <div className={`mt-4 grid gap-2 ${detalle.reglas.tallas.length > 4 ? "grid-cols-3 sm:grid-cols-6" : "grid-cols-4"}`}>
                   {detalle.reglas.tallas.map((t) => (
                     <label key={t} className="block text-center">
@@ -188,31 +209,6 @@ export default function Confeccion() {
               </div>
 
               <div className="rounded-2xl border border-gray-200 bg-white p-6">
-                <h2 className="font-serif text-xl font-bold text-noche-900">3. Materiales</h2>
-                <p className="text-sm text-gray-500">En los componentes con selector puedes elegir otro material de la misma categoría.</p>
-                <ul className="mt-4 grid gap-3 sm:grid-cols-2">
-                  {detalle.componentes.map((c) => {
-                    const linea = calculo?.lineas.find((l) => l.receta_id === c.receta_id)
-                    return (
-                      <li key={c.receta_id} className="rounded-xl border border-gray-200 bg-gray-50/60 p-3">
-                        <div className="flex items-start justify-between gap-2">
-                          <div><p className="text-sm font-semibold text-gray-900">{c.componente}</p><p className="text-xs text-gray-500">{num(c.cantidad)} {c.material.unidad} por prenda</p></div>
-                          <span className="text-sm font-semibold tabular-nums text-noche-900">{linea ? bs(linea.subtotal) : "—"}</span>
-                        </div>
-                        <div className="mt-2">
-                          {c.personalizable ? (
-                            <Selector aria-label={`Material para ${c.componente}`} value={elecciones[c.receta_id] ?? c.material.id} onChange={(e) => setElecciones({ ...elecciones, [c.receta_id]: Number(e.target.value) })}>
-                              {c.opciones.map((o) => <option key={o.id} value={o.id}>{o.nombre} — {bs(o.precio_unitario)}/{o.unidad}</option>)}
-                            </Selector>
-                          ) : <p className="rounded-lg bg-white px-3 py-2 text-sm text-gray-700 ring-1 ring-inset ring-gray-200">{c.material.nombre} <span className="text-xs text-gray-400">(fijo)</span></p>}
-                        </div>
-                      </li>
-                    )
-                  })}
-                </ul>
-              </div>
-
-              <div className="rounded-2xl border border-gray-200 bg-white p-6">
                 <h2 className="font-serif text-xl font-bold text-noche-900">4. Fecha y detalles</h2>
                 <div className="mt-4 grid gap-4 sm:grid-cols-2">
                   <Campo etiqueta="¿Para cuándo los necesitas?" error={errores.fecha_requerida} ayuda={`Lo más pronto: ${fecha(minima)}`}>
@@ -228,8 +224,29 @@ export default function Confeccion() {
         </div>
 
         <div className="space-y-6">
+        {!usuario && (
+          <div className="rounded-2xl border border-marca-200 bg-marca-50 p-5">
+            <p className="font-semibold text-noche-900">Mira precios sin crear una cuenta</p>
+            <p className="mt-1 text-sm text-gray-600">Para enviar la solicitud al taller necesitas ingresar: así te avisamos por correo cuando tu cotización esté lista.</p>
+            <div className="mt-3 flex gap-2">
+              <Link to="/login" state={{ desde: ubicacion.pathname + ubicacion.search }} className="rounded-lg bg-noche-900 px-4 py-2 text-sm font-semibold text-white hover:bg-noche-800">Iniciar sesión</Link>
+              <Link to="/registro" className="rounded-lg border border-gray-300 bg-white px-4 py-2 text-sm font-semibold text-noche-900 hover:border-marca-400">Crear cuenta</Link>
+            </div>
+          </div>
+        )}
         <aside className="h-fit rounded-2xl border border-marca-200 bg-white p-6">
           <h2 className="font-serif text-xl font-bold text-noche-900">Precio estimado</h2>
+          {piezas.length > 0 && (
+            <dl className="mt-3 space-y-1.5 border-b border-gray-100 pb-3 text-sm [&_dd]:tabular-nums">
+              <p className="text-xs font-semibold uppercase tracking-wide text-gray-500">Materiales por traje, pieza por pieza</p>
+              {piezas.map((p) => (
+                <div key={p.nombre} className="flex justify-between gap-3">
+                  <dt className="text-gray-600">{p.nombre}{p.tela && colores[p.nombre] && <span className="block text-xs text-gray-400">{p.tela.nombre} · {detalle?.tonos.find((t) => t.id === colores[p.nombre])?.nombre}</span>}</dt>
+                  <dd>{bs(p.subtotal)}</dd>
+                </div>
+              ))}
+            </dl>
+          )}
           {!calculo ? <p className="mt-3 text-sm text-gray-500">Elige el traje y las tallas para ver el cálculo.</p> : (
             <dl className="mt-3 space-y-2 text-sm [&_dd]:tabular-nums">
               <div className="flex justify-between"><dt className="text-gray-600">Materiales</dt><dd>{bs(calculo.costo_materiales)}</dd></div>
@@ -246,19 +263,7 @@ export default function Confeccion() {
           {usuario?.rol === "admin" ? <div className="mt-4"><Alerta tipo="info">Estás con la cuenta del taller. Las solicitudes se envían con una cuenta de cliente.</Alerta></div> : (
             <Boton type="submit" className="mt-4 w-full py-3" cargando={enviando}>{usuario ? "Enviar solicitud de cotización" : "Ingresar para enviar la solicitud"}</Boton>
           )}
-          {!usuario && <p className="mt-2 text-center text-xs text-gray-500">¿No tienes cuenta? <Link to="/registro" className="font-semibold text-marca-600">Regístrate</Link></p>}
         </aside>
-
-        {/* Traje elegido en grande */}
-        {v && (
-          <div className="hidden overflow-hidden rounded-2xl border border-gray-200 bg-white lg:block">
-            <FotoVestimenta url={v.imagen_url} nombre={v.nombre} danza={v.danza?.nombre} tipo={v.tipo} className="aspect-[4/3] w-full" />
-            <div className="p-4">
-              <p className="font-serif text-lg font-bold text-noche-900">{v.nombre}</p>
-              <p className="text-sm text-gray-600">{v.danza?.nombre} · confección en {v.dias_confeccion} días</p>
-            </div>
-          </div>
-        )}
 
         {/* Cómo funciona */}
         <div className="rounded-2xl border border-gray-200 bg-white p-6">

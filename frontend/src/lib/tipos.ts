@@ -28,6 +28,7 @@ export interface Material {
   stock_minimo: number
   stock_bajo: boolean
   activo: boolean
+  colores?: string[] | null
   vestimentas_count?: number
 }
 
@@ -45,8 +46,6 @@ export interface Vestimenta {
   precio_salida_3: number
   destacado?: boolean
   novedad?: boolean
-  tienda_id?: number | null
-  tienda?: { id: number; nombre: string; direccion?: string; telefono?: string; giro?: string } | null
   recargo_tallas?: Record<string, number> | null
   oferta?: number
   oferta_hasta?: string | null
@@ -136,6 +135,24 @@ export interface Pago {
   registrado_por?: { id: number; name: string } | null
 }
 
+/** Garantía del alquiler: del documento solo se guarda el tipo (nunca su número ni sus datos). */
+/** Regla de la garantía según el tamaño del grupo (la calcula el servidor). */
+export interface ReglasGarantia { grupo: "grande" | "pequeno"; cantidad: number; efectivo_minimo: number; exige_carnet: boolean; requisitos: string[] }
+
+export interface Garantia {
+  id: number
+  tipo_documento: string
+  documento: string
+  objetos_dejados: string | null
+  monto_efectivo: number
+  observaciones: string | null
+  registrada_en: string
+  devuelta_en: string | null
+  devuelta: boolean
+  quien_registro?: { id: number; name: string } | null
+  quien_devolvio?: { id: number; name: string } | null
+}
+
 export interface Pedido {
   id: number
   codigo: string
@@ -159,8 +176,6 @@ export interface Pedido {
   precios_tallas?: Record<string, number> | null
   descuento?: number
   monto_total: number
-  comision?: number
-  comision_porcentaje?: number
   total_pagado: number
   saldo: number
   adelanto_requerido?: number
@@ -171,14 +186,15 @@ export interface Pedido {
   comprobante_motivo?: string | null
   comprobante_revisado_en?: string | null
   recibido_por?: string | null
+  garantia?: Garantia | null
   cita_en?: string | null
   recargo_atraso?: number
   recargo_atraso_estimado?: number
-  tienda_id?: number | null
-  tienda?: { id: number; nombre: string; direccion?: string; telefono?: string; comision?: number } | null
   pago?: DatosPago | null
   porcentaje_reserva?: number
   correccion?: Estado | null
+  correcciones?: Estado[]
+  reglas_garantia?: ReglasGarantia | null
   fecha_entrega: string
   fecha_devolucion: string | null
   estado: Estado
@@ -205,32 +221,7 @@ export interface DatosPago {
   monto_a_pagar: number
   qr_url: string | null
   titular: string
-  tienda: { id: number; nombre: string; direccion: string; telefono: string } | null
   qr?: { imagen: string; banco: string; cuenta: string; beneficiario: string; monto: number; motivo: string; vigencia: string }
-}
-
-export interface Tienda {
-  id: number
-  nombre: string
-  giro: string
-  descripcion: string | null
-  direccion: string
-  ciudad: string
-  telefono: string
-  telefono_fijo: string | null
-  correo: string | null
-  mapa_url: string | null
-  horario: string | null
-  foto_url: string | null
-  qr_url?: string | null
-  titular_qr?: string | null
-  comision?: number
-  activo: boolean
-  danzas: { id: number; nombre: string }[]
-  vestimentas_count?: number
-  alquileres_count?: number
-  monto_alquileres?: number | null
-  comision_total?: number | null
 }
 
 export interface Evento {
@@ -288,6 +279,9 @@ export interface CalculoConfeccion {
 
 export type EstadoCotizacion = "solicitada" | "enviada" | "aceptada" | "rechazada" | "vencida"
 
+/** Tono elegido para una pieza en el diseño de la confección. */
+export interface ColorPieza { componente: string; material: string; tono: string; nombre: string; hex: string }
+
 export interface Cotizacion {
   id: number
   codigo: string
@@ -297,6 +291,7 @@ export interface Cotizacion {
   evento: string | null
   grupo: "grande" | "pequeno"
   cantidad: number
+  colores?: ColorPieza[] | null
   tallas: Record<string, number>
   elecciones: Record<string, number> | null
   calculo: CalculoConfeccion
@@ -316,6 +311,10 @@ export interface Cotizacion {
   adelanto_requerido: number
   adelanto_monto: number | null
   adelanto_en: string | null
+  adelanto_estado: "sin_pagar" | "revision" | "aceptado"
+  adelanto_enviado_en: string | null
+  adelanto_referencia: string | null
+  adelanto_motivo_rechazo: string | null
   tiene_comprobante: boolean
   created_at: string
   vestimenta?: Vestimenta

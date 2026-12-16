@@ -4,13 +4,13 @@ import { api } from "../../lib/api"
 import { bs, fecha, fechaHora, nombreSalida } from "../../lib/formato"
 import { useCarga } from "../../lib/useCarga"
 import { Boton, Cargando, ErrorCarga } from "../../components/ui"
+import BotonVolver from "../../components/ui/BotonVolver"
 import ImagenPrivada from "../../components/ui/ImagenPrivada"
 
 interface DatosRecibo {
   numero: string
   emitido_en: string
   negocio: { nombre: string; giro: string; direccion: string; ciudad: string; telefono: string; whatsapp: string; correo: string; moneda: string }
-  tienda: { nombre: string; direccion: string; telefono: string } | null
   cliente: { name: string; email: string; telefono: string } | null
   pedido: { id: number; codigo: string; tipo: "alquiler" | "confeccion"; estado_nombre: string; traje: string; danza: string; salida: number | null; nombre_grupo: string | null; evento: string | null; fecha_entrega: string; fecha_devolucion: string | null; cantidad: number }
   lineas: { talla: string; cantidad: number; precio: number; subtotal: number }[]
@@ -18,6 +18,7 @@ interface DatosRecibo {
   recargo_atraso: number
   cita_en: string | null
   requisitos_recojo: string[]
+  garantia: { documento: string; objetos_dejados: string | null; monto_efectivo: number; registrada_en: string | null; devuelta_en: string | null } | null
   comprobante_url: string | null
   comprobante_estado: string | null
   monto_total: number
@@ -49,7 +50,8 @@ export default function Recibo({ admin = false }: { admin?: boolean }) {
 
   return (
     <div className="min-h-screen bg-gray-100 py-8 print:bg-white print:py-0">
-      <div className="mx-auto mb-4 flex max-w-3xl items-center justify-end px-4 print:hidden">
+      <div className="mx-auto mb-4 flex max-w-3xl items-center justify-between gap-3 px-4 print:hidden">
+        <BotonVolver respaldo={admin ? `/admin/pedidos/${id}` : `/mis-pedidos/${id}`} />
         <Boton onClick={() => window.print()}>Imprimir o guardar PDF</Boton>
       </div>
       {gracias && (
@@ -148,7 +150,20 @@ export default function Recibo({ admin = false }: { admin?: boolean }) {
           </section>
         )}
 
-        {r.requisitos_recojo.length > 0 && (
+        {r.garantia && (
+          <section className="mt-6 rounded-lg border-2 border-noche-900 p-3">
+            <h2 className="text-xs font-semibold uppercase tracking-wide text-noche-900">Garantía {r.garantia.devuelta_en ? "devuelta" : "recibida"}</h2>
+            <dl className="mt-1 grid grid-cols-[auto_1fr] gap-x-4 text-sm text-gray-800">
+              <dt className="text-gray-600">Documento</dt><dd>{r.garantia.documento}</dd>
+              <dt className="text-gray-600">Efectivo</dt><dd>{bs(r.garantia.monto_efectivo)}</dd>
+              <dt className="text-gray-600">Objetos</dt><dd>{r.garantia.objetos_dejados || "Ninguno"}</dd>
+              <dt className="text-gray-600">Recibida</dt><dd>{fechaHora(r.garantia.registrada_en)}</dd>
+              {r.garantia.devuelta_en && <><dt className="text-gray-600">Devuelta</dt><dd>{fechaHora(r.garantia.devuelta_en)}</dd></>}
+            </dl>
+            <p className="mt-1 text-xs text-gray-600">Del documento no se guarda su número ni sus datos.</p>
+          </section>
+        )}
+        {!r.garantia && r.requisitos_recojo.length > 0 && (
           <section className="mt-6 rounded-lg border-2 border-noche-900 p-3">
             <h2 className="text-xs font-semibold uppercase tracking-wide text-noche-900">Al recoger los trajes debes dejar como garantía</h2>
             <ul className="mt-1 list-disc pl-5 text-sm text-gray-800">

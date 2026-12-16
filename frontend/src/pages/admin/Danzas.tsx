@@ -54,10 +54,10 @@ export default function Danzas({ embebido = false }: { embebido?: boolean }) {
     <>
       {embebido
         ? <div className="mb-4 flex justify-end"><Boton onClick={() => abrir("nueva")}>Nueva danza</Boton></div>
-        : <Encabezado titulo="Categorías" descripcion="El catálogo se organiza por danza y por tipo de traje (mujer, hombre, niño o ambos)." acciones={<Boton onClick={() => abrir("nueva")}>Nueva danza</Boton>} />}
-      <div className="mb-6 grid grid-cols-2 gap-3 sm:grid-cols-4">
-        {(tipos ?? []).map((t) => (
-          <Link key={t.tipo} to="/admin/vestimentas" className="rounded-xl border border-gray-200 bg-white px-4 py-3 hover:border-marca-500">
+        : <Encabezado titulo="Categorías" descripcion="El catálogo se organiza por danza y por tipo de traje (mujer, varón o niño)." acciones={<Boton onClick={() => abrir("nueva")}>Nueva danza</Boton>} />}
+      <div className="mb-6 grid grid-cols-3 gap-3">
+        {(tipos ?? []).filter((t) => t.tipo !== "Unisex" || t.total > 0).map((t) => (
+          <Link key={t.tipo} to="/admin/vestimentas" className="elevar rounded-xl border border-gray-200 bg-white px-4 py-3">
             <p className="text-xs font-medium uppercase tracking-wide text-gray-500">{CATEGORIA[t.tipo] ?? t.tipo}</p>
             <p className="mt-1 text-2xl font-semibold tabular-nums text-noche-900">{t.total}</p>
             <p className="text-xs text-gray-500">trajes visibles</p>

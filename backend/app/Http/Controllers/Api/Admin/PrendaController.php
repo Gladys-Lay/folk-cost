@@ -23,7 +23,7 @@ class PrendaController extends Controller
             'salida' => ['nullable', 'integer', 'between:1,3'],
         ]);
 
-        $prendas = Prenda::with(['vestimenta:id,nombre,tipo', 'pedidos' => fn ($q) => $q->whereIn('estado', ['reservado', 'listo', 'entregado'])->select('pedidos.id', 'codigo', 'evento', 'grupo', 'fecha_devolucion')])
+        $prendas = Prenda::with(['vestimenta:id,nombre,tipo', 'pedidos' => fn ($q) => $q->whereIn('estado', ['reservado', 'listo', 'entregado'])->select('pedidos.id', 'codigo', 'evento_id', 'otro_evento', 'grupo', 'fecha_devolucion')->with('eventoRelacionado:id,nombre')])
             ->when($request->vestimenta_id, fn ($q, $v) => $q->where('vestimenta_id', $v))
             ->when($request->estado, fn ($q, $e) => $q->where('estado', $e))
             ->when($request->talla, fn ($q, $t) => $q->where('talla', $t))

@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Configuracion;
 use App\Models\Cotizacion;
+use App\Models\EnlacePago;
 use App\Models\Pedido;
 use App\Services\BancoDemo;
 use App\Services\Recibos;
@@ -15,78 +16,68 @@ use Illuminate\View\View;
 
 /**
  * Página pública que se abre al escanear el QR de pago con cualquier lector genérico.
- * Muestra el mismo QR, el monto vigente (se calcula en el momento) y el detalle del pedido o de la cotización.
- * El enlace va firmado (código + vigencia), así que no se puede ver otro pedido cambiando la dirección.
+ * Muestra el mismo QR y el monto vigente (se calcula en el momento). Por privacidad la dirección solo lleva
+ * un token aleatorio y la página NO muestra el código completo, el nombre del cliente, el grupo, el evento ni fechas.
  */
 class PagoQrController extends Controller
 {
-    public function __invoke(Request $request, string $codigo): View
+    /** GET /pago/{token} — página que abre el celular al escanear el QR (solo el token, sin datos del pedido). */
+    public function __invoke(Request $request, string $token): View
     {
-        $vence = $this->vigenciaValida($request, $codigo);
-        $datos = $vence ? $this->datos($codigo, $this->concepto($request)) : null;
+        $enlace = $this->enlace($token);
+        $datos = $enlace ? $this->datos($enlace->codigo, $enlace->concepto) : null;
         if (! $datos) {
             return $this->noValido();
         }
 
         $zona = config('folkcost.zona_horaria');
+        $vence = Carbon::parse($enlace->vence->format('Y-m-d'), $zona);
         $vencido = $vence->copy()->endOfDay()->isPast();
         $estado = $this->estado($datos, $vencido);
-        $pagable = $estado[0] === 'pendiente' && $datos['monto'] > 0 && $codigo !== 'EJEMPLO';
+        $pendiente = $estado[0] === 'pendiente' && $datos['monto'] > 0 && $enlace->codigo !== 'EJEMPLO';
+        $pagable = $pendiente && config('folkcost.banco_demo');
 
         return view('pago', [
-            'qr' => Recibos::qrPago($datos['importe'], $datos['motivo'], $codigo, $vence, $this->concepto($request)),
+            'qr' => Recibos::qrPago($datos['importe'], $datos['motivo'], $enlace->codigo, $vence, $enlace->concepto),
             'd' => $datos,
             'estado' => $estado,
             'vencido' => $vencido,
             'pagable' => $pagable,
+            'subirComprobante' => $pendiente && ! config('folkcost.banco_demo'),
             'confirmar' => $pagable && $request->query('paso') === 'confirmar',
             'trx' => preg_match('/^TRX-[0-9A-Z-]{6,30}$/', (string) $request->query('trx')) ? $request->query('trx') : null,
             'errorPago' => Str::limit((string) $request->query('error'), 200, ''),
-            'base' => $this->base($request, $codigo),
+            'base' => '/pago/'.$enlace->token,
             'negocio' => Configuracion::todos(),
             'consultado' => now($zona)->format('d/m/Y H:i'),
         ]);
     }
 
-    /**
-     * POST /pago/{codigo}/pagar — botón "Cancelar" del celular (pago simulado).
-     * Hace de app del banco: el banco avisa al webhook del sistema y este registra el pago.
-     */
-    public function pagar(Request $request, string $codigo): RedirectResponse
+    /** POST /pago/{token}/pagar — botón "Cancelar" del celular (pago simulado). */
+    public function pagar(Request $request, string $token): RedirectResponse
     {
-        $vence = $this->vigenciaValida($request, $codigo);
-        $base = $this->base($request, $codigo);
-        $datos = $vence && $codigo !== 'EJEMPLO' ? $this->datos($codigo, $this->concepto($request)) : null;
+        $enlace = $this->enlace($token);
+        $base = '/pago/'.$token;
+        if (! config('folkcost.banco_demo')) {
+            return redirect($base.'?error='.rawurlencode('El pago simulado está desactivado: paga desde la app de tu banco y sube el comprobante en tu cuenta.'));
+        }
+        $datos = $enlace && $enlace->codigo !== 'EJEMPLO' ? $this->datos($enlace->codigo, $enlace->concepto) : null;
         if (! $datos) {
             return redirect($base);
         }
+        $vence = Carbon::parse($enlace->vence->format('Y-m-d'), config('folkcost.zona_horaria'));
         if ($this->estado($datos, $vence->copy()->endOfDay()->isPast())[0] !== 'pendiente' || $datos['monto'] <= 0) {
-            return redirect($base.'&error='.rawurlencode('Este QR ya no admite pagos.'));
+            return redirect($base.'?error='.rawurlencode('Este QR ya no admite pagos.'));
         }
 
-        $r = BancoDemo::pagar($codigo, $datos['monto']);
+        $r = BancoDemo::pagar($enlace->codigo, $datos['monto']);
 
-        return redirect($base.($r['ok'] ? '&trx='.rawurlencode((string) $r['transaccion']) : '&error='.rawurlencode($r['mensaje'])));
+        return redirect($base.($r['ok'] ? '?trx='.rawurlencode((string) $r['transaccion']) : '?error='.rawurlencode($r['mensaje'])));
     }
 
-    private function vigenciaValida(Request $request, string $codigo): ?Carbon
+    private function enlace(string $token): ?EnlacePago
     {
-        $v = (string) $request->query('v');
-        $vence = preg_match('/^\d{8}$/', $v) ? Carbon::createFromFormat('!Ymd', $v, config('folkcost.zona_horaria')) : null;
-
-        return $vence && hash_equals(Recibos::firmaPago($codigo, $v, $this->concepto($request)), (string) $request->query('f')) ? $vence : null;
-    }
-
-    private function concepto(Request $request): string
-    {
-        return in_array($c = (string) $request->query('c'), ['a', 's'], true) ? $c : '';
-    }
-
-    private function base(Request $request, string $codigo): string
-    {
-        $c = $this->concepto($request);
-
-        return '/pago/'.rawurlencode($codigo).'?v='.$request->query('v').($c !== '' ? '&c='.$c : '').'&f='.$request->query('f');
+        return preg_match('/^[A-Za-z0-9]{12}$/', $token) ? EnlacePago::where('token', $token)->first() : null;
     }
 
     private function datos(string $codigo, string $concepto = ''): ?array
@@ -121,32 +112,20 @@ class PagoQrController extends Controller
             : max(0, $p->saldo);
 
         return [
-            'codigo' => $p->codigo,
-            'motivo' => ($pendiente ? 'Adelanto ' : 'Saldo ').$p->codigo,
-            'concepto' => $pendiente ? 'Adelanto de reserva ('.round(config('folkcost.porcentaje_reserva') * 100).' %)' : 'Saldo del pedido',
+            'codigo' => self::referencia($p->codigo),
+            'motivo' => ($pendiente ? 'Adelanto ' : 'Saldo ').self::referencia($p->codigo),
+            'concepto' => $pendiente ? ($p->esAlquiler() ? 'Adelanto de reserva' : 'Adelanto de confección').' ('.round($p->porcentajeAdelanto() * 100).' %)' : 'Saldo del pedido',
             'monto' => (float) $monto,
             'pagado' => $monto <= 0,
             'importe' => (float) ($monto > 0 ? $monto : ($pendiente ? $p->adelanto_requerido : $p->monto_total)),
             'en_revision' => $p->comprobante_estado === 'pendiente',
-            'cliente' => self::nombreCorto($p->cliente?->name),
+            'cliente' => null,
             'filas' => array_filter([
                 'Servicio' => Pedido::TIPOS[$p->tipo] ?? $p->tipo,
                 'Traje' => $p->vestimenta?->nombre,
-                'Danza' => $p->vestimenta?->danza?->nombre,
-                'Salida' => $p->esAlquiler() && $p->salida ? $p->salida.'.ª salida' : null,
-                'Cantidad' => $p->cantidad ? $p->cantidad.' trajes' : null,
-                'Grupo' => $p->nombre_grupo,
-                'Evento' => $p->evento,
-                'Entrega' => $p->fecha_entrega?->format('d/m/Y'),
-                'Devolución' => $p->esAlquiler() ? $p->fecha_devolucion?->format('d/m/Y') : null,
-                'Estado del pedido' => Pedido::NOMBRES_ESTADO[$p->estado] ?? $p->estado,
+                'Estado' => Pedido::NOMBRES_ESTADO[$p->estado] ?? $p->estado,
             ]),
-            'montos' => [
-                'Total del pedido' => (float) $p->monto_total,
-                'Adelanto requerido' => (float) $p->adelanto_requerido,
-                'Pagado hasta ahora' => (float) $p->total_pagado,
-                'Saldo' => max(0, (float) $p->saldo),
-            ],
+            'montos' => [],
         ];
     }
 
@@ -157,31 +136,23 @@ class PagoQrController extends Controller
             return null;
         }
         $pagado = (bool) $c->adelanto_en;
+        $revision = ! $pagado && $c->adelanto_enviado_en;
 
         return [
-            'codigo' => $c->codigo,
-            'motivo' => 'Adelanto '.$c->codigo,
-            'concepto' => 'Adelanto para iniciar la confección',
+            'codigo' => self::referencia($c->codigo),
+            'motivo' => 'Adelanto '.self::referencia($c->codigo),
+            'concepto' => 'Adelanto para iniciar la confección ('.round(config('folkcost.porcentaje_adelanto_confeccion') * 100).' %)',
             'monto' => (float) $c->adelanto_requerido,
             'pagado' => $pagado,
             'importe' => (float) $c->adelanto_requerido,
-            'en_revision' => ! $pagado && $c->tiene_comprobante,
-            'cliente' => self::nombreCorto($c->cliente?->name),
+            'en_revision' => (bool) $revision,
+            'cliente' => null,
             'filas' => array_filter([
                 'Servicio' => 'Confección',
                 'Traje' => $c->vestimenta?->nombre,
-                'Danza' => $c->vestimenta?->danza?->nombre,
-                'Cantidad' => $c->cantidad ? $c->cantidad.' trajes' : null,
-                'Grupo' => $c->nombre_grupo,
-                'Evento' => $c->evento,
-                'Fecha requerida' => $c->fecha_requerida?->format('d/m/Y'),
-                'Estado' => Cotizacion::NOMBRES_ESTADO[$c->estado] ?? $c->estado,
+                'Estado' => $pagado ? 'Adelanto aceptado' : ($revision ? 'Adelanto en revisión' : (Cotizacion::NOMBRES_ESTADO[$c->estado] ?? $c->estado)),
             ]),
-            'montos' => [
-                'Total de la cotización' => (float) $c->monto_total,
-                'Adelanto' => (float) $c->adelanto_requerido,
-                'Pagado' => $pagado ? (float) $c->adelanto_monto : 0.0,
-            ],
+            'montos' => [],
         ];
     }
 
@@ -201,13 +172,9 @@ class PagoQrController extends Controller
         return view('pago', ['invalido' => true, 'negocio' => Configuracion::todos()]);
     }
 
-    private static function nombreCorto(?string $nombre): ?string
+    /** Referencia enmascarada: «ALQ-2026-0009» → «Ref. ••••0009» (el cliente la reconoce, un extraño no sabe de qué pedido es). */
+    private static function referencia(string $codigo): string
     {
-        $partes = explode(' ', trim($nombre ?? ''));
-        if (($partes[0] ?? '') === '') {
-            return null;
-        }
-
-        return $partes[0].(isset($partes[1]) ? ' '.Str::substr($partes[1], 0, 1).'.' : '');
+        return $codigo === 'EJEMPLO' ? 'EJEMPLO' : 'Ref. ••••'.substr(preg_replace('/\D/', '', $codigo), -4);
     }
 }

@@ -11,7 +11,7 @@
         {{-- Se vuelve a cargar sola: si el taller registra el pago, el estado cambia sin tocar nada --}}
         <meta http-equiv="refresh" content="20">
     @endif
-    <title>{{ empty($invalido) ? 'Pago '.$d['codigo'] : 'Enlace no válido' }} · {{ $negocio['nombre_negocio'] }}</title>
+    <title>{{ empty($invalido) ? 'Pago por QR' : 'Enlace no válido' }} · {{ $negocio['nombre_negocio'] }}</title>
     <style>
         * { box-sizing: border-box; margin: 0; padding: 0; }
         body { font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background: #f5f3f0; color: #1c130d; padding: 20px 14px 32px; line-height: 1.4; }
@@ -66,7 +66,7 @@
             <p>Este código QR no corresponde a ningún pago o fue modificado. Pide uno nuevo desde tu cuenta.</p>
         </section>
     @else
-        @php $urlPagar = preg_replace('#^(/pago/[^?]+)\?#', '$1/pagar?', $base); @endphp
+        @php $urlPagar = $base.'/pagar'; @endphp
 
         @if ($confirmar)
             {{-- Paso 2: confirmación, como en la app del banco --}}
@@ -99,14 +99,16 @@
                 <span class="estado {{ $estado[0] }}">{{ $estado[1] }}</span>
 
                 @if ($trx && $estado[0] === 'pagado')
-                    <div class="exito"><b>Pago realizado</b>Transacción <span class="mono">{{ $trx }}</span><br>El taller ya lo tiene registrado.</div>
+                    <div class="exito"><b>Pago realizado</b>Transacción <span class="mono">{{ $trx }}</span><br>El pago llegó al taller.</div>
                 @endif
                 @if ($errorPago)
                     <div class="falla">{{ $errorPago }}</div>
                 @endif
                 @if ($pagable)
-                    <a class="boton" href="{{ $base }}&amp;paso=confirmar">Cancelar BOB {{ number_format($d['monto'], 2, '.', ',') }}</a>
+                    <a class="boton" href="{{ $base }}?paso=confirmar">Cancelar BOB {{ number_format($d['monto'], 2, '.', ',') }}</a>
                     <p class="nota">Pago simulado · cuenta de demostración</p>
+                @elseif (!empty($subirComprobante))
+                    <p class="nota">Escanea este QR con la app de tu banco. Después sube la foto del comprobante en tu cuenta: el taller lo verifica.</p>
                 @endif
             </section>
         @endif
@@ -123,15 +125,13 @@
         </section>
 
         <section class="tarjeta">
-            <h2>Pedido <span class="mono">{{ $d['codigo'] }}</span></h2>
+            <h2>Detalle <span class="mono">{{ $d['codigo'] }}</span></h2>
             <dl>
-                @if ($d['cliente'])
-                    <div><dt>Cliente</dt><dd>{{ $d['cliente'] }}</dd></div>
-                @endif
                 @foreach ($d['filas'] as $etiqueta => $valor)
                     <div><dt>{{ $etiqueta }}</dt><dd>{{ $valor }}</dd></div>
                 @endforeach
             </dl>
+            <p class="nota">🔒 Por tu privacidad este enlace no muestra tu nombre ni los datos de tu pedido. Míralos completos en tu cuenta.</p>
         </section>
 
         @if ($d['montos'])
@@ -154,7 +154,7 @@
             <p>{{ $negocio['horario'] }}</p>
         </section>
 
-        <p class="pie">Pago simulado · cuenta de demostración · proyecto académico<br>Consultado el {{ $consultado }}</p>
+        <p class="pie">{{ config('folkcost.banco_demo') ? 'Pago simulado · cuenta de demostración · proyecto académico' : $negocio['nombre_negocio'] }}<br>Consultado el {{ $consultado }}</p>
     @endif
 </main>
 </body>

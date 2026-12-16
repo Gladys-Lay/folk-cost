@@ -2,10 +2,11 @@ import { useEffect, useState, type FormEvent } from "react"
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom"
 import { api, ApiError, mensajeDe } from "../../lib/api"
 import { useAuth } from "../../lib/auth"
-import { useNegocio } from "../../lib/negocio"
+import { textosGarantia, useNegocio } from "../../lib/negocio"
 import { bs, CATEGORIA, fecha, hoyISO, sumarDias } from "../../lib/formato"
-import type { Evento, Pedido, Reglas, Salida, Vestimenta } from "../../lib/tipos"
+import type { Pedido, Reglas, Salida, Vestimenta } from "../../lib/tipos"
 import { useCarga } from "../../lib/useCarga"
+import CampoEvento, { cuerpoEvento, SIN_EVENTO, type EventoElegido } from "../../components/pedido/CampoEvento"
 import { limpiar, type Errores } from "../../lib/validar"
 import { Alerta, AreaTexto, Boton, Campo, Cargando, Entrada, ErrorCarga, FotoVestimenta, Insignia, useAvisar } from "../../components/ui"
 
@@ -16,16 +17,17 @@ export default function VestimentaDetalle() {
   const { id } = useParams()
   const { usuario } = useAuth()
   const { negocio: n } = useNegocio()
+  const garantia = textosGarantia(n)
   const navegar = useNavigate()
   const ubicacion = useLocation()
   const avisar = useAvisar()
 
   const { datos, cargando, error, recargar } = useCarga(() => api<Detalle>(`/catalogo/vestimentas/${id}`), [id])
-  const { datos: eventos } = useCarga(() => api<Evento[]>("/eventos"))
   const [foto, setFoto] = useState<string | null>(null)
   const [salida, setSalida] = useState(1)
   const [tallas, setTallas] = useState<Record<string, string>>({})
-  const [form, setForm] = useState({ evento: "", fecha_entrega: "", fecha_devolucion: "", notas_cliente: "" })
+  const [form, setForm] = useState({ fecha_entrega: "", fecha_devolucion: "", notas_cliente: "" })
+  const [evento, setEvento] = useState<EventoElegido>(SIN_EVENTO)
   const [errores, setErrores] = useState<Errores>({})
   const [enviando, setEnviando] = useState(false)
 
@@ -73,9 +75,7 @@ export default function VestimentaDetalle() {
   const cuerpo = () => ({
     vestimenta_id: v.id, salida,
     tallas: Object.fromEntries(reglas.tallas.map((t) => [t, Number(tallas[t]) || 0]).filter(([, n]) => Number(n) > 0)),
-    // Si escribe el nombre de un evento conocido se enlaza; si no, se guarda lo que escribió
-    evento_id: eventos?.find((x) => x.nombre.toLowerCase() === form.evento.trim().toLowerCase())?.id ?? null,
-    evento: form.evento.trim() || null,
+    ...cuerpoEvento(evento),
     fecha_entrega: form.fecha_entrega, fecha_devolucion: form.fecha_devolucion, notas_cliente: form.notas_cliente.trim() || null,
   })
 
@@ -137,7 +137,10 @@ export default function VestimentaDetalle() {
               <div><dt className="text-xs uppercase tracking-wide text-gray-500">Reserva</dt><dd className="font-semibold text-noche-900">{pct} % con QR</dd></div>
               <div><dt className="text-xs uppercase tracking-wide text-gray-500">Atraso</dt><dd className="font-semibold text-noche-900">+{Math.round((n.porcentaje_atraso ?? 0.1) * 100)} % del total</dd></div>
             </dl>
-            <p className="mt-4 rounded-lg bg-gray-50 px-3 py-2 text-xs text-gray-600">Al recoger dejas como garantía tu <strong>carnet de identidad físico</strong> y una <strong>factura de agua, luz o gas</strong>. Se te devuelven al devolver los trajes.</p>
+            <div className="mt-4 grid gap-2 text-xs sm:grid-cols-2">
+              <p className="rounded-lg bg-gray-50 px-3 py-2 text-gray-600"><strong className="block text-gray-900">Garantía · menos de {garantia.desde} prendas</strong>Dejas {garantia.pequeno}.</p>
+              <p className="rounded-lg bg-gray-50 px-3 py-2 text-gray-600"><strong className="block text-gray-900">Garantía · grupos de {garantia.desde} o más</strong>El encargado deja {garantia.grande}.</p>
+            </div>
           </div>
         </div>
 
@@ -171,7 +174,37 @@ export default function VestimentaDetalle() {
                     <Link to="/registro" state={{ desde: ubicacion.pathname }} className="rounded-lg px-5 py-2.5 text-sm font-semibold text-noche-900 ring-1 ring-inset ring-noche-900/20 hover:bg-white">Crear cuenta</Link>
                   </div>
                 </div>
-              ) : (
+              ) : null}
+              {!usuario && (
+                <div className="mt-6 grid gap-4 md:grid-cols-2">
+                  <div className="elevar rounded-2xl border border-gray-200 bg-white p-5">
+                    <p className="font-serif text-lg font-bold text-noche-900">Tallas disponibles</p>
+                    <p className="text-xs text-gray-500">{elegida?.nombre ?? "Salida elegida"} · prendas listas para alquilar</p>
+                    <div className="mt-3 flex flex-wrap gap-2">
+                      {Object.entries(elegida?.tallas ?? {}).length === 0
+                        ? <p className="text-sm text-gray-500">Por ahora no hay prendas en esta salida.</p>
+                        : Object.entries(elegida?.tallas ?? {}).map(([t, n]) => (
+                          <span key={t} className="flex flex-col items-center rounded-xl bg-marca-50 px-3.5 py-2 ring-1 ring-marca-200">
+                            <span className="text-base font-bold text-noche-900">{t}</span>
+                            <span className="text-[11px] text-gray-600">{n} {n === 1 ? "prenda" : "prendas"}</span>
+                          </span>
+                        ))}
+                    </div>
+                  </div>
+                  <div className="elevar rounded-2xl border border-gray-200 bg-white p-5">
+                    <p className="font-serif text-lg font-bold text-noche-900">Así reservas</p>
+                    <ol className="mt-3 space-y-3 text-sm">
+                      {[["Solicita", "Elige tallas y fechas con tu cuenta."], ["Paga el " + pct + " %", "Con el QR y sube la foto del comprobante."], ["Recoge", `En tu cita, dejando la garantía (grupos de ${garantia.desde}+: el encargado y efectivo por prenda).`], ["Devuelve", `Hasta ${reglas.dias_max_flete ?? 3} días después, limpio y completo.`]].map(([t, d], i) => (
+                        <li key={t} className="flex gap-3">
+                          <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-marca-500 text-xs font-bold text-noche-900">{i + 1}</span>
+                          <div><p className="font-semibold text-noche-900">{t}</p><p className="text-xs text-gray-600">{d}</p></div>
+                        </li>
+                      ))}
+                    </ol>
+                  </div>
+                </div>
+              )}
+              {usuario && (
               <form onSubmit={solicitar} className="mt-8 grid gap-6 md:grid-cols-2" noValidate>
                 <div className="space-y-4">
                   <h2 className="font-serif text-xl font-bold text-noche-900">2. Prendas por talla</h2>
@@ -190,12 +223,7 @@ export default function VestimentaDetalle() {
                   </div>
                   {errores.tallas && <p className="text-xs text-red-600">{errores.tallas}</p>}
                   <p className="text-sm text-gray-600">Total: <strong className="text-noche-900">{cantidad} prenda(s)</strong>{cantidad > 0 && <> · <Insignia tono={grande ? "azul" : "gris"}>{grande ? "Grupo grande" : "Grupo pequeño"}</Insignia></>}</p>
-                  <Campo etiqueta="Evento (opcional)" ayuda="Elige de la lista o escribe el tuyo.">
-                    <Entrada list="lista-eventos" maxLength={120} value={form.evento} placeholder="Gran Poder, entrada escolar, cumpleaños..." onChange={(e) => setForm({ ...form, evento: e.target.value })} />
-                    <datalist id="lista-eventos">
-                      {eventos?.map((x) => <option key={x.id} value={x.nombre} />)}
-                    </datalist>
-                  </Campo>
+                  <CampoEvento valor={evento} alCambiar={setEvento} />
                   <div className="grid grid-cols-2 gap-3">
                     <Campo etiqueta="Día de recojo" error={errores.fecha_entrega}>
                       <Entrada type="date" min={manana} value={form.fecha_entrega}

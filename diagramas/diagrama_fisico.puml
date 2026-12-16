@@ -1,0 +1,438 @@
+@startuml
+
+skinparam backgroundColor white
+skinparam dpi 180
+skinparam shadowing false
+skinparam defaultFontName Arial
+skinparam linetype ortho
+skinparam nodesep 40
+skinparam ranksep 55
+skinparam class {
+  BackgroundColor white
+  BorderColor #333333
+  ArrowColor #444444
+  HeaderBackgroundColor white
+  FontSize 12
+  AttributeFontSize 10
+}
+hide circle
+hide methods
+hide stereotypes
+top to bottom direction
+
+entity "accesos" as accesos {
+  <b>PK</b> id : bigserial
+  --
+  <b>FK</b> user_id : bigint
+  <b>FK</b> token_id : bigint
+  email : varchar(150) <i>NOT NULL</i>
+  resultado : varchar(15) <i>NOT NULL</i>
+  metodo : varchar(20) <i>NOT NULL</i>
+  navegador : varchar(80)
+  user_agent : varchar(255)
+  ingreso_en : timestamp <i>NOT NULL</i>
+  ultima_actividad_en : timestamp
+  salida_en : timestamp
+  tipo_salida : varchar(25)
+  created_at : timestamp
+  updated_at : timestamp
+}
+entity "cambios_contrasena" as cambios_contrasena {
+  <b>PK</b> id : bigserial
+  --
+  <b>FK</b> user_id : bigint <i>NOT NULL</i>
+  metodo : varchar(15) <i>NOT NULL</i>
+  navegador : varchar(80)
+  cambiado_en : timestamp <i>NOT NULL</i>
+  created_at : timestamp
+  updated_at : timestamp
+}
+entity "carrusel" as carrusel {
+  <b>PK</b> id : bigserial
+  --
+  imagen : varchar(255) <i>NOT NULL</i>
+  titulo : varchar(100) <i>NOT NULL</i>
+  subtitulo : varchar(200)
+  boton : varchar(40)
+  enlace : varchar(200)
+  orden : smallint <i>NOT NULL</i>
+  activo : boolean <i>NOT NULL</i>
+  created_at : timestamp
+  updated_at : timestamp
+  <b>FK</b> actualizado_por : bigint
+}
+entity "codigos_verificacion" as codigos_verificacion {
+  <b>PK</b> id : bigserial
+  --
+  <b>FK</b> user_id : bigint <i>NOT NULL</i>
+  proposito : varchar(30) <i>NOT NULL</i>
+  codigo : varchar(255) <i>NOT NULL</i>
+  intentos : smallint <i>NOT NULL</i>
+  token_cambio : varchar(255)
+  expira_en : timestamp <i>NOT NULL</i>
+  verificado_en : timestamp
+  usado_en : timestamp
+  created_at : timestamp
+  updated_at : timestamp
+}
+entity "configuraciones" as configuraciones {
+  <b>PK</b> id : bigserial
+  --
+  <b>UQ</b> clave : varchar(60) <i>NOT NULL</i>
+  valor : text
+  created_at : timestamp
+  updated_at : timestamp
+  <b>FK</b> actualizado_por : bigint
+}
+entity "consultas" as consultas {
+  <b>PK</b> id : bigserial
+  --
+  <b>FK</b> user_id : bigint
+  nombre : varchar(120) <i>NOT NULL</i>
+  email : varchar(150) <i>NOT NULL</i>
+  telefono : varchar(20)
+  asunto : varchar(30) <i>NOT NULL</i>
+  mensaje : text <i>NOT NULL</i>
+  estado : varchar(12) <i>NOT NULL</i>
+  respuesta : text
+  atendida_en : timestamp
+  created_at : timestamp
+  updated_at : timestamp
+}
+entity "cotizaciones" as cotizaciones {
+  <b>PK</b> id : bigserial
+  --
+  <b>UQ</b> codigo : varchar(20) <i>NOT NULL</i>
+  <b>FK</b> user_id : bigint <i>NOT NULL</i>
+  <b>FK</b> vestimenta_id : bigint <i>NOT NULL</i>
+  nombre_grupo : varchar(120)
+  otro_evento : varchar(120)
+  grupo : varchar(8) <i>NOT NULL</i>
+  cantidad : smallint <i>NOT NULL</i>
+  tallas : json <i>NOT NULL</i>
+  elecciones : json
+  calculo : json <i>NOT NULL</i>
+  precio_calculado : numeric(10,2) <i>NOT NULL</i>
+  ajuste : numeric(10,2) <i>NOT NULL</i>
+  precio_unitario : numeric(10,2) <i>NOT NULL</i>
+  monto_total : numeric(12,2) <i>NOT NULL</i>
+  fecha_requerida : date <i>NOT NULL</i>
+  notas_cliente : text
+  mensaje_taller : text
+  estado : varchar(12) <i>NOT NULL</i>
+  valida_hasta : date
+  enviada_en : timestamp
+  respondida_en : timestamp
+  cita_en : timestamp
+  cita_estado : varchar(12)
+  adelanto_monto : numeric(12,2)
+  adelanto_en : timestamp
+  adelanto_comprobante : varchar(255)
+  created_at : timestamp
+  updated_at : timestamp
+  colores : json
+  adelanto_enviado_en : timestamp
+  adelanto_referencia : varchar(80)
+  adelanto_motivo_rechazo : varchar(255)
+  <b>FK</b> evento_id : bigint
+}
+entity "danzas" as danzas {
+  <b>PK</b> id : bigserial
+  --
+  <b>UQ</b> nombre : varchar(80) <i>NOT NULL</i>
+  region : varchar(80)
+  descripcion : text
+  created_at : timestamp
+  updated_at : timestamp
+}
+entity "dispositivos_confianza" as dispositivos_confianza {
+  <b>PK</b> id : bigserial
+  --
+  <b>FK</b> <b>UQ*</b> user_id : bigint <i>NOT NULL</i>
+  <b>UQ*</b> huella : varchar(64) <i>NOT NULL</i>
+  navegador : varchar(120)
+  ultimo_uso : timestamp
+  created_at : timestamp
+  updated_at : timestamp
+}
+entity "enlaces_pago" as enlaces_pago {
+  <b>PK</b> id : bigserial
+  --
+  <b>UQ</b> token : varchar(20) <i>NOT NULL</i>
+  <b>UQ*</b> codigo : varchar(40) <i>NOT NULL</i>
+  <b>UQ*</b> concepto : varchar(1) <i>NOT NULL</i>
+  <b>UQ*</b> vence : date <i>NOT NULL</i>
+  created_at : timestamp
+  updated_at : timestamp
+  <b>FK</b> pedido_id : bigint
+  <b>FK</b> cotizacion_id : bigint
+}
+entity "eventos" as eventos {
+  <b>PK</b> id : bigserial
+  --
+  nombre : varchar(120) <i>NOT NULL</i>
+  fecha_inicio : date <i>NOT NULL</i>
+  fecha_fin : date
+  ciudad : varchar(80) <i>NOT NULL</i>
+  lugar : varchar(160)
+  descripcion : text
+  imagen : varchar(255)
+  activo : boolean <i>NOT NULL</i>
+  created_at : timestamp
+  updated_at : timestamp
+}
+entity "garantias" as garantias {
+  <b>PK</b> id : bigserial
+  --
+  <b>FK</b> <b>UQ</b> pedido_id : bigint <i>NOT NULL</i>
+  tipo_documento : varchar(25) <i>NOT NULL</i>
+  objetos_dejados : varchar(255)
+  monto_efectivo : numeric(10,2) <i>NOT NULL</i>
+  observaciones : varchar(255)
+  registrada_en : timestamp <i>NOT NULL</i>
+  <b>FK</b> registrada_por : bigint
+  devuelta_en : timestamp
+  <b>FK</b> devuelta_por : bigint
+  created_at : timestamp
+  updated_at : timestamp
+}
+entity "materiales" as materiales {
+  <b>PK</b> id : bigserial
+  --
+  <b>UQ*</b> nombre : varchar(120) <i>NOT NULL</i>
+  <b>UQ*</b> categoria : varchar(40) <i>NOT NULL</i>
+  unidad : varchar(20) <i>NOT NULL</i>
+  precio_unitario : numeric(10,2) <i>NOT NULL</i>
+  stock : numeric(10,2) <i>NOT NULL</i>
+  stock_minimo : numeric(10,2) <i>NOT NULL</i>
+  activo : boolean <i>NOT NULL</i>
+  created_at : timestamp
+  updated_at : timestamp
+  colores : json
+}
+entity "movimientos_inventario" as movimientos_inventario {
+  <b>PK</b> id : bigserial
+  --
+  <b>FK</b> material_id : bigint <i>NOT NULL</i>
+  <b>FK</b> user_id : bigint
+  <b>FK</b> pedido_id : bigint
+  tipo : varchar(10) <i>NOT NULL</i>
+  cantidad : numeric(10,2) <i>NOT NULL</i>
+  stock_resultante : numeric(10,2) <i>NOT NULL</i>
+  motivo : varchar(255)
+  created_at : timestamp
+  updated_at : timestamp
+}
+entity "pagos" as pagos {
+  <b>PK</b> id : bigserial
+  --
+  <b>FK</b> pedido_id : bigint <i>NOT NULL</i>
+  <b>FK</b> user_id : bigint
+  tipo : varchar(10) <i>NOT NULL</i>
+  monto : numeric(12,2) <i>NOT NULL</i>
+  metodo : varchar(20) <i>NOT NULL</i>
+  referencia : varchar(60)
+  fecha_pago : date <i>NOT NULL</i>
+  created_at : timestamp
+  updated_at : timestamp
+}
+entity "pedido_detalles" as pedido_detalles {
+  <b>PK</b> id : bigserial
+  --
+  <b>FK</b> pedido_id : bigint <i>NOT NULL</i>
+  <b>FK</b> material_id : bigint <i>NOT NULL</i>
+  componente : varchar(60) <i>NOT NULL</i>
+  cantidad : numeric(10,2) <i>NOT NULL</i>
+  precio_unitario : numeric(10,2) <i>NOT NULL</i>
+  subtotal : numeric(10,2) <i>NOT NULL</i>
+  created_at : timestamp
+  updated_at : timestamp
+}
+entity "pedido_estados" as pedido_estados {
+  <b>PK</b> id : bigserial
+  --
+  <b>FK</b> pedido_id : bigint <i>NOT NULL</i>
+  <b>FK</b> user_id : bigint
+  estado : varchar(20) <i>NOT NULL</i>
+  comentario : varchar(255)
+  created_at : timestamp
+  updated_at : timestamp
+}
+entity "pedido_prendas" as pedido_prendas {
+  <b>PK</b> id : bigserial
+  --
+  <b>FK</b> <b>UQ*</b> pedido_id : bigint <i>NOT NULL</i>
+  <b>FK</b> <b>UQ*</b> prenda_id : bigint <i>NOT NULL</i>
+  salida : smallint <i>NOT NULL</i>
+  created_at : timestamp
+  updated_at : timestamp
+}
+entity "pedidos" as pedidos {
+  <b>PK</b> id : bigserial
+  --
+  <b>UQ</b> codigo : varchar(20) <i>NOT NULL</i>
+  tipo : varchar(12) <i>NOT NULL</i>
+  <b>FK</b> user_id : bigint <i>NOT NULL</i>
+  <b>FK</b> vestimenta_id : bigint <i>NOT NULL</i>
+  <b>FK</b> <b>UQ</b> cotizacion_id : bigint
+  grupo : varchar(8) <i>NOT NULL</i>
+  salida : smallint
+  nombre_grupo : varchar(120)
+  otro_evento : varchar(120)
+  <b>FK</b> evento_id : bigint
+  cantidad : smallint <i>NOT NULL</i>
+  tallas : json <i>NOT NULL</i>
+  precio_flete : numeric(10,2) <i>NOT NULL</i>
+  costo_materiales : numeric(10,2) <i>NOT NULL</i>
+  costo_mano_obra : numeric(10,2) <i>NOT NULL</i>
+  recargo_grupo : numeric(10,2) <i>NOT NULL</i>
+  ajuste : numeric(10,2) <i>NOT NULL</i>
+  precio_unitario : numeric(10,2) <i>NOT NULL</i>
+  precios_tallas : json
+  descuento : numeric(12,2) <i>NOT NULL</i>
+  monto_total : numeric(12,2) <i>NOT NULL</i>
+  reserva_confirmada_en : timestamp
+  comprobante : varchar(255)
+  comprobante_en : timestamp
+  recibido_por : varchar(120)
+  cita_en : timestamp
+  recargo_atraso : numeric(12,2) <i>NOT NULL</i>
+  fecha_entrega : date <i>NOT NULL</i>
+  fecha_devolucion : date
+  estado : varchar(15) <i>NOT NULL</i>
+  notas_cliente : text
+  notas_taller : text
+  reservado_en : timestamp
+  entregado_en : timestamp
+  devuelto_en : timestamp
+  created_at : timestamp
+  updated_at : timestamp
+  comprobante_estado : varchar(12)
+  comprobante_motivo : varchar(255)
+  comprobante_revisado_en : timestamp
+}
+entity "personal_access_tokens" as personal_access_tokens {
+  <b>PK</b> id : bigserial
+  --
+  tokenable_type : varchar(255) <i>NOT NULL</i>
+  <b>FK</b> tokenable_id : bigint <i>NOT NULL</i>
+  name : text <i>NOT NULL</i>
+  <b>UQ</b> token : varchar(64) <i>NOT NULL</i>
+  abilities : text
+  last_used_at : timestamp
+  expires_at : timestamp
+  created_at : timestamp
+  updated_at : timestamp
+}
+entity "prendas" as prendas {
+  <b>PK</b> id : bigserial
+  --
+  <b>FK</b> vestimenta_id : bigint <i>NOT NULL</i>
+  <b>UQ</b> codigo : varchar(20) <i>NOT NULL</i>
+  talla : varchar(4) <i>NOT NULL</i>
+  salidas : smallint <i>NOT NULL</i>
+  estado : varchar(15) <i>NOT NULL</i>
+  notas : varchar(255)
+  created_at : timestamp
+  updated_at : timestamp
+}
+entity "users" as users {
+  <b>PK</b> id : bigserial
+  --
+  name : varchar(120) <i>NOT NULL</i>
+  <b>UQ</b> email : varchar(150) <i>NOT NULL</i>
+  email_verified_at : timestamp
+  password : varchar(255) <i>NOT NULL</i>
+  telefono : varchar(30)
+  rol : varchar(20) <i>NOT NULL</i>
+  activo : boolean <i>NOT NULL</i>
+  terminos_aceptados_en : timestamp
+  remember_token : varchar(100)
+  created_at : timestamp
+  updated_at : timestamp
+}
+entity "vestimenta_fotos" as vestimenta_fotos {
+  <b>PK</b> id : bigserial
+  --
+  <b>FK</b> vestimenta_id : bigint <i>NOT NULL</i>
+  archivo : varchar(255) <i>NOT NULL</i>
+  orden : smallint <i>NOT NULL</i>
+  created_at : timestamp
+  updated_at : timestamp
+}
+entity "vestimenta_material" as vestimenta_material {
+  <b>PK</b> id : bigserial
+  --
+  <b>FK</b> vestimenta_id : bigint <i>NOT NULL</i>
+  <b>FK</b> material_id : bigint <i>NOT NULL</i>
+  componente : varchar(60) <i>NOT NULL</i>
+  cantidad : numeric(10,2) <i>NOT NULL</i>
+  personalizable : boolean <i>NOT NULL</i>
+  created_at : timestamp
+  updated_at : timestamp
+}
+entity "vestimentas" as vestimentas {
+  <b>PK</b> id : bigserial
+  --
+  <b>FK</b> danza_id : bigint <i>NOT NULL</i>
+  nombre : varchar(150) <i>NOT NULL</i>
+  tipo : varchar(20) <i>NOT NULL</i>
+  descripcion : text
+  complejidad : varchar(10) <i>NOT NULL</i>
+  costo_mano_obra : numeric(10,2) <i>NOT NULL</i>
+  dias_confeccion : smallint <i>NOT NULL</i>
+  precio_salida_1 : numeric(10,2) <i>NOT NULL</i>
+  precio_salida_2 : numeric(10,2) <i>NOT NULL</i>
+  precio_salida_3 : numeric(10,2) <i>NOT NULL</i>
+  recargo_tallas : json
+  oferta : smallint <i>NOT NULL</i>
+  oferta_hasta : date
+  imagen : varchar(255)
+  destacado : boolean <i>NOT NULL</i>
+  activo : boolean <i>NOT NULL</i>
+  created_at : timestamp
+  updated_at : timestamp
+}
+
+pedidos ||--|| garantias
+users |o--o{ garantias
+users |o--o{ garantias
+users ||--o{ personal_access_tokens
+users ||--o{ codigos_verificacion
+danzas ||--o{ vestimentas
+vestimentas ||--o{ vestimenta_material
+materiales ||--o{ vestimenta_material
+vestimentas ||--o{ vestimenta_fotos
+vestimentas ||--o{ prendas
+users ||--o{ cotizaciones
+vestimentas ||--o{ cotizaciones
+users ||--o{ pedidos
+vestimentas ||--o{ pedidos
+cotizaciones |o--o| pedidos
+eventos |o--o{ pedidos
+eventos |o--o{ cotizaciones
+pedidos ||--o{ pedido_prendas
+prendas ||--o{ pedido_prendas
+pedidos ||--o{ pedido_detalles
+materiales ||--o{ pedido_detalles
+pedidos ||--o{ pedido_estados
+users |o--o{ pedido_estados
+pedidos ||--o{ pagos
+users |o--o{ pagos
+materiales ||--o{ movimientos_inventario
+users |o--o{ movimientos_inventario
+pedidos |o--o{ movimientos_inventario
+users |o--o{ accesos
+personal_access_tokens |o--o{ accesos
+users ||--o{ cambios_contrasena
+users |o--o{ consultas
+users ||--o{ dispositivos_confianza
+pedidos |o--o{ enlaces_pago
+cotizaciones |o--o{ enlaces_pago
+users |o--o{ configuraciones
+users |o--o{ carrusel
+legend bottom right
+  <b>PK</b> llave primaria · <b>FK</b> llave foránea · <b>UQ</b> valor único · <b>UQ*</b> único en conjunto con otras columnas
+  ||  uno (obligatorio) · |o  cero o uno · o{  cero o muchos
+endlegend
+@enduml

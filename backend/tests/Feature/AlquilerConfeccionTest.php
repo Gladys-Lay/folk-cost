@@ -53,7 +53,7 @@ class AlquilerConfeccionTest extends TestCase
     private function estado(Pedido $p, string $estado)
     {
         return $this->actingAs($this->admin, 'sanctum')->patchJson("/api/admin/pedidos/{$p->id}/estado",
-            ['estado' => $estado] + ($estado === 'entregado' ? ['recibido_por' => 'Rosa Quispe'] : []));
+            ['estado' => $estado] + ($estado === 'entregado' ? ['recibido_por' => 'Rosa Quispe'] + ($p->tipo === 'alquiler' ? ['garantia' => ['tipo_documento' => 'carnet_factura_luz', 'monto_efectivo' => 100]] : []) : []));
     }
 
     public function test_ciclo_completo_de_un_alquiler(): void
@@ -150,7 +150,8 @@ class AlquilerConfeccionTest extends TestCase
         $this->assertEqualsWithDelta($cot->monto_total, $p->monto_total, 0.01);
 
         // Adelanto → confección (descuenta materiales) → listo → entregado (no se devuelve)
-        $this->cobrar($p, 500)->assertUnprocessable();   // menos del 30 %
+        $this->assertEquals(ceil(round($p->monto_total * 0.10, 2)), $p->adelanto_requerido);   // confección: 10 %
+        $this->cobrar($p, $p->adelanto_requerido - 1)->assertUnprocessable();   // menos del 10 %
         $this->cobrar($p, $p->adelanto_requerido)->assertCreated();
         $this->estado($p->refresh(), 'entregado')->assertUnprocessable();
         $this->estado($p, 'en_confeccion')->assertOk();

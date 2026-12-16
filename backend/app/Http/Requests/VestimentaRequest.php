@@ -18,7 +18,7 @@ class VestimentaRequest extends FormRequest
         if (is_string($this->input('recargo_tallas'))) {
             $this->merge(['recargo_tallas' => json_decode($this->input('recargo_tallas'), true) ?? 'invalido']);
         }
-        foreach (['tienda_id', 'oferta_hasta'] as $k) {
+        foreach (['oferta_hasta'] as $k) {
             if ($this->input($k) === '') {
                 $this->merge([$k => null]);
             }
@@ -36,7 +36,6 @@ class VestimentaRequest extends FormRequest
     {
         return [
             'danza_id' => ['required', 'integer', 'exists:danzas,id'],
-            'tienda_id' => ['nullable', 'integer', Rule::exists('tiendas', 'id')->where('activo', true)],
             'recargo_tallas' => ['nullable', 'array'],
             'recargo_tallas.*' => ['integer', 'min:0', 'max:1000'],
             'oferta' => ['nullable', 'integer', 'min:0', 'max:90'],
@@ -104,7 +103,7 @@ class VestimentaRequest extends FormRequest
             'receta.*.componente' => 'componente',
             'receta.*.cantidad' => 'cantidad del material',
             'precio_salida_1' => 'precio de 1ra salida',
-            'tienda_id' => 'tienda', 'oferta' => 'oferta', 'oferta_hasta' => 'fin de la oferta',
+            'oferta' => 'oferta', 'oferta_hasta' => 'fin de la oferta',
             'precio_salida_2' => 'precio de 2da salida',
             'precio_salida_3' => 'precio de 3ra salida',
         ];

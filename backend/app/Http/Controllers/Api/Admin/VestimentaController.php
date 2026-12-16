@@ -15,10 +15,9 @@ class VestimentaController extends Controller
 {
     public function index(Request $request, Cotizador $cotizador): JsonResponse
     {
-        $vestimentas = Vestimenta::with(['danza:id,nombre', 'tienda:id,nombre', 'materiales'])->withCount(['pedidos', 'prendas',
+        $vestimentas = Vestimenta::with(['danza:id,nombre', 'materiales'])->withCount(['pedidos', 'prendas',
             'prendas as prendas_disponibles_count' => fn ($q) => $q->where('estado', 'disponible')])
             ->when($request->danza_id, fn ($q, $id) => $q->where('danza_id', $id))
-            ->when($request->tienda_id, fn ($q, $id) => $id === 'propio' ? $q->whereNull('tienda_id') : $q->where('tienda_id', $id))
             ->when($request->q, fn ($q, $t) => $q->whereRaw('lower(nombre) like ?', ['%'.mb_strtolower($t).'%']))
             ->orderBy('nombre')
             ->get()
@@ -36,7 +35,7 @@ class VestimentaController extends Controller
 
     public function show(Vestimenta $vestimenta): JsonResponse
     {
-        $vestimenta->load(['danza', 'tienda:id,nombre', 'materiales', 'fotos']);
+        $vestimenta->load(['danza', 'materiales', 'fotos']);
 
         return response()->json($vestimenta->toArray() + [
             'receta' => $vestimenta->materiales->map(fn ($m) => [

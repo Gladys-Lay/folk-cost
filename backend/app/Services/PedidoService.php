@@ -14,6 +14,7 @@ use App\Models\Vestimenta;
 use App\Notifications\NuevoPedidoAdmin;
 use App\Notifications\PagoRegistrado;
 use App\Notifications\PedidoEstadoActualizado;
+use App\Notifications\PedidoModificado;
 use App\Notifications\PedidoRegistrado;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -77,17 +78,14 @@ class PedidoService
         }
 
         $c = $this->cotizador->alquiler($vestimenta, $tallas, $salida);
-        $evento = ! empty($datos['evento_id']) ? Evento::find($datos['evento_id']) : null;
-        $tienda = $vestimenta->tienda;
-        $comision = $tienda ? (float) round($c['monto_total'] * $tienda->comision) : 0;  // en bolivianos enteros
+        $evento = Evento::resolver(isset($datos['evento_id']) ? (int) $datos['evento_id'] : null, $datos['evento'] ?? null);
 
         $pedido = Pedido::create([
             'codigo' => 'TMP-'.uniqid(), 'tipo' => 'alquiler', 'user_id' => $cliente->id, 'vestimenta_id' => $vestimenta->id,
-            'tienda_id' => $tienda?->id, 'evento_id' => $evento?->id,
-            'grupo' => $c['grupo'], 'salida' => $c['salida'], 'nombre_grupo' => $datos['nombre_grupo'] ?? null, 'evento' => $evento?->nombre ?? ($datos['evento'] ?? null),
+            'evento_id' => $evento['evento_id'], 'otro_evento' => $evento['otro_evento'],
+            'grupo' => $c['grupo'], 'salida' => $c['salida'], 'nombre_grupo' => $datos['nombre_grupo'] ?? null,
             'cantidad' => $cantidad, 'tallas' => $tallas, 'precio_flete' => $c['precio_flete'], 'precios_tallas' => $c['precios_tallas'],
             'precio_unitario' => $c['precio_unitario'], 'descuento' => $c['descuento'], 'monto_total' => $c['monto_total'],
-            'comision_porcentaje' => $tienda?->comision ?? 0, 'comision' => $comision,
             'fecha_entrega' => $entrega->toDateString(), 'fecha_devolucion' => $devolucion->toDateString(),
             'estado' => 'pendiente', 'notas_cliente' => $datos['notas_cliente'] ?? null,
         ]);
@@ -119,7 +117,7 @@ class PedidoService
         $calculo = $cot->calculo;
         $pedido = Pedido::create([
             'codigo' => 'TMP-'.uniqid(), 'tipo' => 'confeccion', 'user_id' => $cot->user_id, 'vestimenta_id' => $cot->vestimenta_id,
-            'cotizacion_id' => $cot->id, 'grupo' => $cot->grupo, 'nombre_grupo' => $cot->nombre_grupo, 'evento' => $cot->evento,
+            'cotizacion_id' => $cot->id, 'grupo' => $cot->grupo, 'nombre_grupo' => $cot->nombre_grupo, 'evento_id' => $cot->evento_id, 'otro_evento' => $cot->otro_evento,
             'cantidad' => $cot->cantidad, 'tallas' => $cot->tallas,
             'costo_materiales' => $calculo['costo_materiales'] ?? 0, 'costo_mano_obra' => $calculo['costo_mano_obra'] ?? 0,
             'recargo_grupo' => $calculo['recargo_grupo'] ?? 0, 'ajuste' => $cot->ajuste,
@@ -150,18 +148,40 @@ class PedidoService
         }
     }
 
-    public function cambiarEstado(Pedido $pedido, string $estado, User $usuario, ?string $comentario = null, ?string $recibidoPor = null): Pedido
+    /**
+     * $garantia (solo al entregar un alquiler): ['tipo_documento', 'objetos_dejados', 'monto_efectivo', 'observaciones'].
+     */
+    public function cambiarEstado(Pedido $pedido, string $estado, User $usuario, ?string $comentario = null, ?string $recibidoPor = null, ?array $garantia = null): Pedido
     {
         if ($estado === 'entregado') {
             if (! $recibidoPor || mb_strlen(trim($recibidoPor)) < 3) {
                 throw ValidationException::withMessages(['recibido_por' => 'Escribe el nombre de quien recibe los trajes.']);
             }
+            if ($pedido->esAlquiler() && ! $garantia) {
+                throw ValidationException::withMessages(['garantia' => 'Registra la garantía que deja el cliente antes de entregar los trajes.']);
+            }
             $pedido->recibido_por = trim($recibidoPor);
         }
-        DB::transaction(fn () => $this->aplicarEstado($pedido, $estado, $usuario, $comentario));
+        $anterior = $pedido->estado;
+        DB::transaction(function () use ($pedido, $estado, $usuario, $comentario, $garantia) {
+            $this->aplicarEstado($pedido, $estado, $usuario, $comentario);
+            if ($estado === 'entregado' && $pedido->esAlquiler()) {
+                $pedido->garantia()->updateOrCreate([], [
+                    'tipo_documento' => $garantia['tipo_documento'],
+                    'objetos_dejados' => trim((string) ($garantia['objetos_dejados'] ?? '')) ?: null,
+                    'monto_efectivo' => (float) ($garantia['monto_efectivo'] ?? 0),
+                    'observaciones' => trim((string) ($garantia['observaciones'] ?? '')) ?: null,
+                    'registrada_en' => now(), 'registrada_por' => $usuario->id, 'devuelta_en' => null, 'devuelta_por' => null,
+                ]);
+            }
+            // Al recibir los trajes, la tienda devuelve la garantía al cliente
+            if ($estado === 'devuelto' && ($g = $pedido->garantia()->first()) && ! $g->devuelta_en) {
+                $g->update(['devuelta_en' => now(), 'devuelta_por' => $usuario->id]);
+            }
+        });
 
-        $pedido->load(['vestimenta.danza', 'cliente']);
-        Notificador::enviar($pedido->cliente, new PedidoEstadoActualizado($pedido, $comentario));
+        $pedido->load(['vestimenta.danza', 'cliente', 'garantia']);
+        Notificador::enviar($pedido->cliente, new PedidoEstadoActualizado($pedido, $comentario, $anterior));
 
         return $pedido;
     }
@@ -180,7 +200,7 @@ class PedidoService
         switch ($estado) {
             case 'reservado':
                 if ($pedido->total_pagado < $minimo) {
-                    throw ValidationException::withMessages(['estado' => 'Para reservar se necesita un adelanto del '.$this->pct().' % (Bs '.number_format($minimo, 0, ',', '.').').']);
+                    throw ValidationException::withMessages(['estado' => 'Para reservar se necesita un adelanto del '.$this->pct($pedido).' % (Bs '.number_format($minimo, 0, ',', '.').').']);
                 }
                 if ($pedido->esAlquiler()) {
                     $this->apartarPrendas($pedido);
@@ -228,27 +248,54 @@ class PedidoService
      * Corrige un estado registrado por error (vuelve un paso atrás) y lo deja anotado en el historial.
      * Ej.: se marcó "Entregado" pero el grupo aún no recogió → vuelve a "Reservado".
      */
-    public function corregirEstado(Pedido $pedido, User $usuario, string $motivo): Pedido
+    /**
+     * Corrige un estado marcado por error, volviendo uno o más pasos atrás.
+     * Alquiler: Devuelto → Entregado → Reservado. Confección: Entregado → Listo.
+     * $estado = estado correcto elegido por el administrador (por defecto, el paso anterior).
+     */
+    public function corregirEstado(Pedido $pedido, User $usuario, string $motivo, ?string $estado = null): Pedido
     {
-        $destino = Pedido::CORRECCIONES[$pedido->tipo][$pedido->estado] ?? null;
-        if (! $destino) {
+        $posibles = Pedido::correccionesPosibles($pedido->tipo, $pedido->estado);
+        if (! $posibles) {
             throw ValidationException::withMessages(['estado' => 'Este estado no se puede corregir. Solo se deshace "Entregado" o "Devuelto".']);
         }
-        DB::transaction(function () use ($pedido, $usuario, $motivo, $destino) {
+        $estado ??= $posibles[0];
+        if (! in_array($estado, $posibles, true)) {
+            throw ValidationException::withMessages(['estado' => 'Ese estado no se puede elegir para este pedido.']);
+        }
+        $antes = Pedido::NOMBRES_ESTADO[$pedido->estado];
+        $garantiaAntes = $pedido->garantia?->resumen();
+        DB::transaction(function () use ($pedido, $usuario, $motivo, $estado) {
             $ids = $pedido->prendas()->pluck('prendas.id');
-            $extra = [];
-            if ($pedido->estado === 'entregado') {
-                Prenda::whereIn('id', $ids)->update(['estado' => 'reservada']);
-                $extra = ['entregado_en' => null, 'recibido_por' => null];
-            } elseif ($pedido->estado === 'devuelto') {
-                // Las prendas vuelven a estar con el grupo y se quita la salida que se había sumado
-                Prenda::whereIn('id', $ids)->update(['estado' => 'alquilada', 'salidas' => DB::raw('CASE WHEN salidas > 0 THEN salidas - 1 ELSE 0 END')]);
-                $extra = ['devuelto_en' => null, 'recargo_atraso' => 0];
+            // Se deshace paso a paso: primero la devolución y después la entrega
+            while ($pedido->estado !== $estado) {
+                $destino = Pedido::CORRECCIONES[$pedido->tipo][$pedido->estado];
+                $extra = [];
+                if ($pedido->estado === 'entregado') {
+                    Prenda::whereIn('id', $ids)->update(['estado' => 'reservada']);
+                    $extra = ['entregado_en' => null, 'recibido_por' => null];
+                    $pedido->garantia()->delete();   // la entrega no ocurrió: tampoco se recibió garantía
+                } elseif ($pedido->estado === 'devuelto') {
+                    // Las prendas vuelven a estar con el grupo y se quita la salida que se había sumado
+                    Prenda::whereIn('id', $ids)->update(['estado' => 'alquilada', 'salidas' => DB::raw('CASE WHEN salidas > 0 THEN salidas - 1 ELSE 0 END')]);
+                    $extra = ['devuelto_en' => null, 'recargo_atraso' => 0];
+                    $pedido->garantia()->update(['devuelta_en' => null, 'devuelta_por' => null]);   // la tienda vuelve a tenerla
+                }
+                $anterior = Pedido::NOMBRES_ESTADO[$pedido->estado];
+                $pedido->update(['estado' => $destino] + $extra);
+                $pedido->historial()->create(['estado' => $destino, 'user_id' => $usuario->id, 'comentario' => "Corrección: se deshizo \"{$anterior}\". Motivo: {$motivo}"]);
             }
-            $anterior = Pedido::NOMBRES_ESTADO[$pedido->estado];
-            $pedido->update(['estado' => $destino] + $extra);
-            $pedido->historial()->create(['estado' => $destino, 'user_id' => $usuario->id, 'comentario' => "Corrección: se deshizo \"{$anterior}\". Motivo: {$motivo}"]);
         });
+
+        $cambios = [['Estado del pedido', $antes, Pedido::NOMBRES_ESTADO[$estado]]];
+        $sinEntrega = in_array($estado, ['reservado', 'listo'], true);
+        if ($garantiaAntes && $sinEntrega) {
+            $cambios[] = ['Garantía', $garantiaAntes, 'Anulada (la entrega no ocurrió)'];
+        } elseif ($garantiaAntes) {
+            $cambios[] = ['Garantía', 'Devuelta', 'En custodia del taller'];
+        }
+        $pedido->load(['vestimenta', 'cliente']);
+        Notificador::enviar($pedido->cliente, new PedidoModificado($pedido, 'Corrección del estado', $cambios, $motivo));
 
         return $pedido;
     }
@@ -270,7 +317,17 @@ class PedidoService
         if ($pedido->devuelto_en && $fecha->gt($pedido->devuelto_en)) {
             throw ValidationException::withMessages(['entregado_en' => 'La entrega no puede ser después de la devolución.']);
         }
+        $zona = config('folkcost.zona_horaria');
+        $cambios = array_values(array_filter([
+            $pedido->entregado_en?->timezone($zona)->format('d/m/Y H:i') !== $fecha->copy()->timezone($zona)->format('d/m/Y H:i')
+                ? ['Fecha y hora del recojo', $pedido->entregado_en?->timezone($zona)->format('d/m/Y H:i'), $fecha->copy()->timezone($zona)->format('d/m/Y H:i')] : null,
+            $pedido->recibido_por !== trim($datos['recibido_por']) ? ['Quién recogió los trajes', $pedido->recibido_por, trim($datos['recibido_por'])] : null,
+        ]));
         $pedido->update(['entregado_en' => $fecha, 'recibido_por' => trim($datos['recibido_por'])]);
+        if ($cambios) {
+            $pedido->load(['vestimenta', 'cliente']);
+            Notificador::enviar($pedido->cliente, new PedidoModificado($pedido, 'Registro del recojo', $cambios, $datos['motivo'] ?? null));
+        }
         $pedido->historial()->create(['estado' => $pedido->estado, 'user_id' => $usuario->id,
             'comentario' => 'Registro de entrega editado: '.$fecha->timezone(config('folkcost.zona_horaria'))->format('d/m/Y H:i').', recibió '.$pedido->recibido_por.(! empty($datos['motivo']) ? ". Motivo: {$datos['motivo']}" : '')]);
 
@@ -317,7 +374,7 @@ class PedidoService
         }
         $minimo = $pedido->adelanto_requerido;
         if ($pedido->estado === 'pendiente' && $pedido->total_pagado + $datos['monto'] < $minimo) {
-            throw ValidationException::withMessages(['monto' => 'Para reservar, el adelanto debe ser el '.$this->pct().' % del total: al menos Bs '.number_format($minimo, 0, ',', '.').'.']);
+            throw ValidationException::withMessages(['monto' => 'Para reservar, el adelanto debe ser el '.$this->pct($pedido).' % del total: al menos Bs '.number_format($minimo, 0, ',', '.').'.']);
         }
 
         $datos['tipo'] ??= $pedido->estado === 'pendiente' ? 'adelanto' : 'saldo';
@@ -342,9 +399,9 @@ class PedidoService
         return $pago;
     }
 
-    private function pct(): string
+    private function pct(Pedido $pedido): string
     {
-        return rtrim(rtrim(number_format(config('folkcost.porcentaje_reserva') * 100, 1, ',', ''), '0'), ',');
+        return rtrim(rtrim(number_format($pedido->porcentajeAdelanto() * 100, 1, ',', ''), '0'), ',');
     }
 
     /** Materiales totales que consume la confección (receta guardada × cantidad de prendas). */

@@ -3,9 +3,10 @@ import { api } from "../../lib/api"
 import { bs, ESTADO_COTIZACION, fecha, fechaHora, GRUPO } from "../../lib/formato"
 import type { Cotizacion, Paginado } from "../../lib/tipos"
 import { useCarga } from "../../lib/useCarga"
+import AdelantosPorAceptar from "../../components/pedido/AdelantosPorAceptar"
 import { Cargando, Encabezado, Entrada, ErrorCarga, Insignia, Paginacion, Tabla, Tarjeta, td, th, Vacio } from "../../components/ui"
 
-type Respuesta = Paginado<Cotizacion> & { por_estado: Record<string, number> }
+type Respuesta = Paginado<Cotizacion> & { por_estado: Record<string, number>; adelantos_por_aceptar: Cotizacion[] }
 
 const PESTANAS = [
   { valor: "solicitada", texto: "Por revisar" },
@@ -35,7 +36,8 @@ export default function Cotizaciones() {
 
   return (
     <>
-      <Encabezado titulo="Cotizaciones" descripcion="Solicitudes de confección: revisa el cálculo automático, ajusta el precio si hace falta y envíalo al cliente por correo." />
+      <Encabezado titulo="Cotizaciones" descripcion="Solicitudes de confección: revisa el cálculo automático, ajusta el precio si hace falta y envíalo al cliente por correo. Cuando el cliente paga el adelanto, lo aceptas aquí y el pedido pasa a Pedidos." />
+      <AdelantosPorAceptar lista={datos?.adelantos_por_aceptar} />
       <div className="mb-4 flex flex-wrap gap-2" role="tablist" aria-label="Estado">
         {PESTANAS.map((p) => (
           <button key={p.valor} role="tab" aria-selected={estado === p.valor} onClick={() => filtro("estado", p.valor)}
@@ -68,7 +70,7 @@ export default function Cotizaciones() {
                     <td className={`${td} text-right tabular-nums`}>{bs(c.monto_total)}</td>
                     <td className={td}><Insignia tono={ESTADO_COTIZACION[c.estado].tono}>{ESTADO_COTIZACION[c.estado].nombre}</Insignia></td>
                     <td className={td}>{c.cita_en ? <span className="whitespace-nowrap text-xs">{fechaHora(c.cita_en)}<br /><span className={c.cita_estado === "atendida" ? "text-emerald-700" : c.cita_estado === "no_asistio" ? "text-red-600" : "text-marca-700"}>{{ pendiente: "Programada", atendida: "Atendida", no_asistio: "No asistió" }[c.cita_estado ?? "pendiente"]}</span></span> : <span className="text-xs text-gray-400">Sin cita</span>}</td>
-                    <td className={td}>{c.adelanto_en ? <Insignia tono="verde">Pagó {bs(c.adelanto_monto)}</Insignia> : <span className="text-xs text-gray-400">—</span>}</td>
+                    <td className={td}>{c.adelanto_en ? <Insignia tono="verde">Aceptado {bs(c.adelanto_monto)}</Insignia> : c.adelanto_estado === "revision" ? <Insignia tono="ambar">Por aceptar</Insignia> : <span className="text-xs text-gray-400">—</span>}</td>
                     <td className={td}><Link to={`/admin/cotizaciones/${c.id}`} className="whitespace-nowrap text-sm font-semibold text-marca-600 hover:text-marca-700">{c.estado === "solicitada" ? "Revisar y enviar →" : "Abrir →"}</Link></td>
                   </tr>
                 ))}

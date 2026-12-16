@@ -45,21 +45,24 @@ class CatalogoController extends Controller
             'danza_id' => ['nullable', 'integer'],
             'tipo' => ['nullable', Rule::in(Vestimenta::TIPOS)],
             'orden' => ['nullable', Rule::in(['nombre', 'precio_asc', 'precio_desc', 'populares'])],
-            'tienda_id' => ['nullable', 'integer'],
             'ofertas' => ['nullable', 'boolean'],
             'todos' => ['nullable', 'boolean'],
             'destacados' => ['nullable', 'boolean'],
+            'q' => ['nullable', 'string', 'max:60'],
         ]);
+        $buscar = mb_strtolower(trim((string) $request->q));
 
         $vestimentas = Vestimenta::activas()
-            ->with(['danza:id,nombre', 'tienda:id,nombre'])
+            ->with(['danza:id,nombre'])
             ->withCount(['pedidos as veces_alquilado' => fn ($q) => $q->where('tipo', 'alquiler')->where('estado', '!=', 'cancelado')])
             ->whereHas('materiales')
-            ->when($request->tienda_id, fn ($q, $id) => $q->where('tienda_id', $id))
             ->when($request->boolean('ofertas'), fn ($q) => $q->where('oferta', '>', 0)
                 ->where(fn ($w) => $w->whereNull('oferta_hasta')->orWhereDate('oferta_hasta', '>=', now()->toDateString())))
             ->when($request->danza_id, fn ($q, $id) => $q->where('danza_id', $id))
             ->when($request->tipo, fn ($q, $t) => $q->where('tipo', $t))
+            // Buscador: por nombre del traje o de la danza
+            ->when($buscar !== '', fn ($q) => $q->where(fn ($w) => $w->whereRaw('lower(nombre) like ?', ["%{$buscar}%"])
+                ->orWhereHas('danza', fn ($d) => $d->whereRaw('lower(nombre) like ?', ["%{$buscar}%"]))))
             ->when($request->boolean('destacados'), fn ($q) => $q->orderByDesc('destacado')->orderByDesc('created_at'))
             ->orderBy('nombre')
             ->get();
@@ -71,7 +74,8 @@ class CatalogoController extends Controller
             $conStock = array_filter($salidas, fn ($s) => $s['disponibles'] > 0);
 
             return $v->toArray() + [
-                'novedad' => $v->destacado || $v->created_at?->gt(now()->subDays(30)),
+                // «Novedad» solo para trajes agregados al catálogo en los últimos 30 días
+                'novedad' => (bool) $v->created_at?->gt(now()->subDays(Vestimenta::DIAS_NOVEDAD)),
                 'salidas' => $salidas,
                 'disponibles' => array_sum(array_column($salidas, 'disponibles')),
                 'precio_desde' => $conStock ? min(array_column($conStock, 'precio')) : self::conOferta($v, $v->precio_salida_3),
@@ -130,18 +134,20 @@ class CatalogoController extends Controller
     public function vestimenta(Vestimenta $vestimenta): JsonResponse
     {
         abort_unless($vestimenta->activo, 404);
-        $vestimenta->load(['danza', 'materiales', 'fotos', 'tienda']);
+        $vestimenta->load(['danza', 'materiales', 'fotos']);
 
         $categorias = $vestimenta->materiales->filter(fn ($m) => $m->pivot->personalizable)->pluck('categoria')->unique();
         $opciones = Material::activos()->whereIn('categoria', $categorias)->orderBy('precio_unitario')
-            ->get(['id', 'nombre', 'categoria', 'unidad', 'precio_unitario'])->groupBy('categoria');
+            ->get(['id', 'nombre', 'categoria', 'unidad', 'precio_unitario', 'colores'])
+            ->each(fn ($o) => $o->colores = $o->categoria === 'Tela' ? \App\Services\Cotizador::coloresDe($o->colores) : [])->groupBy('categoria');
 
         $componentes = $vestimenta->materiales->map(fn ($m) => [
             'receta_id' => $m->pivot->id,
             'componente' => $m->pivot->componente,
             'cantidad' => (float) $m->pivot->cantidad,
             'personalizable' => (bool) $m->pivot->personalizable,
-            'material' => ['id' => $m->id, 'nombre' => $m->nombre, 'categoria' => $m->categoria, 'unidad' => $m->unidad, 'precio_unitario' => $m->precio_unitario],
+            'material' => ['id' => $m->id, 'nombre' => $m->nombre, 'categoria' => $m->categoria, 'unidad' => $m->unidad, 'precio_unitario' => $m->precio_unitario,
+                'colores' => $m->categoria === 'Tela' ? \App\Services\Cotizador::coloresDe($m->colores) : []],
             'opciones' => $m->pivot->personalizable ? ($opciones[$m->categoria] ?? collect())->values() : [],
         ])->values();
 
@@ -154,10 +160,12 @@ class CatalogoController extends Controller
             'salidas' => $salidas,
             'disponibles' => array_sum(array_column($salidas, 'disponibles')),
             'componentes' => $componentes,
+            'tonos' => config('folkcost.tonos'),
             'reglas' => [
                 'grupo_grande_desde' => config('folkcost.grupo_grande_desde'),
                 'recargo_grupo_pequeno' => config('folkcost.recargo_grupo_pequeno'),
                 'porcentaje_reserva' => config('folkcost.porcentaje_reserva'),
+                'porcentaje_adelanto_confeccion' => config('folkcost.porcentaje_adelanto_confeccion'),
                 'recargo_tallas' => (object) ($vestimenta->recargo_tallas ?? []),
                 'dias_max_flete' => config('folkcost.dias_max_flete'),
                 'tallas' => $vestimenta->tallas,

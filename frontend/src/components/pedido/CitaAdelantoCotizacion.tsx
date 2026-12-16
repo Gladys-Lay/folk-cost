@@ -11,8 +11,8 @@ import TarjetaQr, { type QrPago } from "./TarjetaQr"
 /*
   Bajo el precio de la cotización:
   1) Cita en el taller (fecha y hora) para ver en detalle modelos, telas y tallas; el cliente ve cómo va su cita.
-  2) Adelanto por QR: sube la foto del pago y confirma "¿estás seguro?".
-  3) Recién después del adelanto aparece el recibo del adelanto (imprimible, con QR de verificación).
+  2) Adelanto (10 %) por QR: sube la foto del pago y confirma "¿estás seguro?" → queda EN REVISIÓN.
+  3) El administrador acepta el adelanto: se confirma el pedido y aparece el recibo del adelanto.
 */
 const ZONA = "America/La_Paz"
 const diaLargo = (iso: string) => new Date(iso).toLocaleDateString("es-BO", { timeZone: ZONA, weekday: "long", day: "numeric", month: "long", year: "numeric" })
@@ -48,7 +48,7 @@ export default function CitaAdelantoCotizacion({ cotizacion: c, alCambiar }: { c
 
   // QR generado con el monto exacto del adelanto (solo cuando ya hay precio final y falta pagar)
   const [qr, setQr] = useState<QrPago | null>(null)
-  const necesitaQr = ["enviada", "aceptada"].includes(c.estado) && !c.adelanto_en && !(c.pedido && c.pedido.estado !== "pendiente")
+  const necesitaQr = ["enviada", "aceptada"].includes(c.estado) && !c.adelanto_en && !c.adelanto_enviado_en && !(c.pedido && c.pedido.estado !== "pendiente")
   useEffect(() => {
     if (!necesitaQr) return setQr(null)
     api<QrPago>(`/mis-pedidos/cotizaciones/${c.id}/qr-pago`).then(setQr).catch(() => setQr(null))
@@ -60,9 +60,9 @@ export default function CitaAdelantoCotizacion({ cotizacion: c, alCambiar }: { c
     const t = setInterval(() => {
       api<Cotizacion>(`/mis-pedidos/cotizaciones/${c.id}`)
         .then((n) => {
-          if (!n.adelanto_en) return
+          if (!n.adelanto_en && !n.adelanto_enviado_en) return
           clearInterval(t)
-          avisar("¡Pago recibido! El banco confirmó tu adelanto por QR.")
+          avisar("¡Pago recibido! El taller revisará tu adelanto y te avisará cuando lo acepte.")
           alCambiar(n)
         })
         .catch(() => {})
@@ -80,7 +80,8 @@ export default function CitaAdelantoCotizacion({ cotizacion: c, alCambiar }: { c
 
   if (["rechazada", "vencida"].includes(c.estado) && !c.adelanto_en) return null
 
-  const pct = Math.round((negocio.porcentaje_reserva ?? 0.3) * 100)
+  const pct = Math.round((negocio.porcentaje_adelanto_confeccion ?? 0.1) * 100)
+  const enRevision = c.adelanto_estado === "revision"
   const precioFinal = ["enviada", "aceptada"].includes(c.estado)
   const pedidoConAdelanto = c.pedido && c.pedido.estado !== "pendiente"
   const ec = c.cita_en ? estadoCita(c) : null
@@ -180,18 +181,33 @@ export default function CitaAdelantoCotizacion({ cotizacion: c, alCambiar }: { c
       </Tarjeta>
 
       {/* 2. Adelanto y 3. recibo */}
-      <Tarjeta titulo={`Adelanto (${pct} %)`} acciones={c.adelanto_en && <Insignia tono="verde">Pagado</Insignia>}>
+      <div id="adelanto" className="scroll-mt-24" />
+      <Tarjeta titulo={`Adelanto (${pct} %)`} acciones={c.adelanto_en ? <Insignia tono="verde">Aceptado</Insignia> : enRevision ? <Insignia tono="ambar">En revisión</Insignia> : null}>
         {c.adelanto_en ? (
           <div className="space-y-3 text-sm">
             <div className="rounded-xl border border-green-200 bg-green-50 p-3 text-green-800">
               <p className="text-3xl font-semibold tabular-nums">{bs(c.adelanto_monto)}</p>
-              <p>Pagado con QR · {fechaHora(c.adelanto_en)}</p>
+              <p>Aceptado por el taller · {fechaHora(c.adelanto_en)}</p>
               <p className="mt-1 text-xs">Saldo al recoger: <strong>{bs(c.monto_total - (c.adelanto_monto ?? 0))}</strong></p>
             </div>
             {c.tiene_comprobante && <ImagenPrivada url={`${API_URL}/comprobantes/cotizacion/${c.id}`} alt="Comprobante del adelanto" className="h-28 rounded-lg object-cover" />}
             <Link to={`/mis-pedidos/cotizaciones/${c.id}/recibo-adelanto`} className="flex w-full items-center justify-center rounded-lg bg-marca-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-marca-700">
               Ver recibo del adelanto
             </Link>
+          </div>
+        ) : enRevision ? (
+          <div className="space-y-3 text-sm">
+            <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-amber-900">
+              <p className="text-3xl font-semibold tabular-nums">{bs(c.adelanto_requerido)}</p>
+              <p className="font-semibold">Tu adelanto está en revisión</p>
+              <p className="mt-1 text-xs">Enviado {c.adelanto_enviado_en ? fechaHora(c.adelanto_enviado_en) : ""} · El taller revisará que el pago llegó y lo aceptará; ahí tu pedido de confección queda confirmado y te avisamos por correo.</p>
+            </div>
+            {c.tiene_comprobante && <ImagenPrivada url={`${API_URL}/comprobantes/cotizacion/${c.id}`} alt="Comprobante del adelanto" className="h-28 rounded-lg object-cover" />}
+            <ol className="space-y-1 text-xs text-gray-600">
+              <li>✔ Pagaste con el QR y enviaste el comprobante</li>
+              <li>⏳ El taller revisa y acepta el adelanto</li>
+              <li className="text-gray-400">○ Tu pedido pasa a confección y verás el recibo</li>
+            </ol>
           </div>
         ) : !precioFinal ? (
           <div className="space-y-2 text-sm text-gray-700">
@@ -202,6 +218,7 @@ export default function CitaAdelantoCotizacion({ cotizacion: c, alCambiar }: { c
           <p className="text-sm text-gray-700">Tu pedido ya tiene el adelanto registrado. Puedes ver tus pagos en <Link className="font-semibold text-marca-600" to={`/mis-pedidos/${c.pedido!.id}`}>tu pedido</Link>.</p>
         ) : (
           <div className="space-y-4 text-sm">
+            {c.adelanto_motivo_rechazo && <Alerta>El taller no pudo verificar tu pago anterior: <strong>{c.adelanto_motivo_rechazo}</strong>. Sube el comprobante correcto.</Alerta>}
             <div className="rounded-xl bg-marca-50 p-3 text-center">
               <p className="text-xs font-medium uppercase tracking-wide text-marca-700">Adelanto a pagar</p>
               <p className="text-3xl font-semibold tabular-nums text-noche-900">{bs(c.adelanto_requerido)}</p>
@@ -222,7 +239,7 @@ export default function CitaAdelantoCotizacion({ cotizacion: c, alCambiar }: { c
               </label>
               {errorPago && <p className="mt-1 text-xs text-red-600">{errorPago}</p>}
             </div>
-            <Boton className="w-full" disabled={!archivo} onClick={() => setSeguro(true)}>Pagar adelanto</Boton>
+            <Boton className="w-full" disabled={!archivo} onClick={() => setSeguro(true)}>Enviar comprobante del adelanto</Boton>
             {!archivo && <p className="-mt-2 text-center text-xs text-gray-500">Primero paga con el QR y elige la foto del comprobante.</p>}
           </div>
         )}
@@ -249,12 +266,12 @@ export default function CitaAdelantoCotizacion({ cotizacion: c, alCambiar }: { c
 
       <Modal abierto={seguro} titulo="¿Estás seguro?" alCerrar={() => setSeguro(false)} pie={<>
         <Boton variante="secundario" onClick={() => setSeguro(false)}>No, volver</Boton>
-        <Boton cargando={pagando} onClick={pagar}>Sí, pagar adelanto</Boton>
+        <Boton cargando={pagando} onClick={pagar}>Sí, enviar comprobante</Boton>
       </>}>
         <div className="space-y-3 text-sm text-gray-700">
-          <p>Vas a registrar el pago del adelanto de <strong>{bs(c.adelanto_requerido)}</strong> para la cotización <strong>{c.codigo}</strong>.</p>
-          {c.estado === "enviada" && <p>Al pagar el adelanto <strong>aceptas la cotización</strong> por {bs(c.monto_total)} y se crea tu pedido de confección.</p>}
-          <p className="text-xs text-gray-500">Revisa que el comprobante sea del monto correcto. Después del pago verás tu recibo del adelanto.</p>
+          <p>Vas a enviar el comprobante del adelanto de <strong>{bs(c.adelanto_requerido)}</strong> ({pct} %) para la cotización <strong>{c.codigo}</strong>.</p>
+          {c.estado === "enviada" && <p>Cuando el taller acepte tu adelanto, <strong>aceptas la cotización</strong> por {bs(c.monto_total)} y tu pedido de confección pasa a producción.</p>}
+          <p className="text-xs text-gray-500">Revisa que el comprobante sea del monto correcto. El taller lo revisa y te avisa por correo; después verás tu recibo del adelanto.</p>
           {vista && <img src={vista} alt="Comprobante" className="h-24 rounded-lg object-cover" />}
         </div>
       </Modal>

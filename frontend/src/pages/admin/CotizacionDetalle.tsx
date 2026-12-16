@@ -6,6 +6,7 @@ import { bs, ESTADO_COTIZACION, fecha, fechaHora, GRUPO, num, textoTallas } from
 import type { CalculoConfeccion, Cotizacion } from "../../lib/tipos"
 import { useCarga } from "../../lib/useCarga"
 import { Alerta, AreaTexto, Boton, Campo, Cargando, Dato, Encabezado, Entrada, ErrorCarga, Insignia, Modal, Tabla, Tarjeta, td, th, useAvisar } from "../../components/ui"
+import DisenoElegido from "../../components/confeccion/DisenoElegido"
 
 /* Revisión de una cotización: cálculo automático + ajuste del taller + envío al cliente. */
 export default function CotizacionDetalle() {
@@ -20,6 +21,11 @@ export default function CotizacionDetalle() {
   const [errores, setErrores] = useState<Record<string, string>>({})
   const [confirmar, setConfirmar] = useState(false)
   const [enviando, setEnviando] = useState(false)
+  // Revisión del adelanto (10 %) que pagó el cliente
+  const [revision, setRevision] = useState<"aceptar" | "rechazar" | null>(null)
+  const [motivo, setMotivo] = useState("")
+  const [errorRevision, setErrorRevision] = useState("")
+  const [revisando, setRevisando] = useState(false)
 
   useEffect(() => {
     if (!c) return
@@ -39,7 +45,7 @@ export default function CotizacionDetalle() {
     }
   }
 
-  const editable = c && ["solicitada", "enviada"].includes(c.estado)
+  const editable = c && ["solicitada", "enviada"].includes(c.estado) && c.adelanto_estado !== "revision"
 
   // Vista previa del precio con el ajuste (el servidor recalcula con los precios actuales de materiales)
   useEffect(() => {
@@ -84,6 +90,23 @@ export default function CotizacionDetalle() {
     }
   }
 
+  const revisarAdelanto = async () => {
+    if (revision === "rechazar" && motivo.trim().length < 5) return setErrorRevision("Escribe el motivo (mínimo 5 letras): el cliente lo verá en su correo.")
+    setRevisando(true)
+    try {
+      const r = await api<{ message: string }>(`/admin/cotizaciones/${c.id}/adelanto/${revision}`, { method: "POST", body: revision === "rechazar" ? { motivo: motivo.trim() } : {} })
+      avisar(r.message)
+      setRevision(null)
+      setMotivo("")
+      recargar()
+    } catch (e) {
+      setErrorRevision(mensajeDe(e))
+    } finally {
+      setRevisando(false)
+    }
+  }
+  const abrirRevision = (q: "aceptar" | "rechazar") => { setErrorRevision(""); setMotivo(""); setRevision(q) }
+
   return (
     <>
       <Encabezado titulo={c.nombre_grupo ?? `Cotización ${c.codigo}`} descripcion={`${c.codigo} · solicitada el ${fechaHora(c.created_at)}`}
@@ -96,8 +119,8 @@ export default function CotizacionDetalle() {
           ["Revisar el cálculo", true],
           ["Ajustar y enviar el precio", c.estado !== "solicitada"],
           ["Cita en el taller", Boolean(c.cita_en)],
-          ["Adelanto por QR", Boolean(c.adelanto_en)],
-          ["Pedido creado", Boolean(c.pedido)],
+          [c.adelanto_estado === "revision" ? "Aceptar el adelanto" : "Adelanto aceptado", Boolean(c.adelanto_en)],
+          ["Pasa a Pedidos", Boolean(c.pedido && c.adelanto_en)],
         ].map(([t, hecho], i) => (
           <li key={t as string} className="flex items-center gap-2">
             <span className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[11px] font-bold ${hecho ? "bg-marca-500 text-noche-900" : "bg-gray-100 text-gray-500"}`}>{hecho ? "✓" : i + 1}</span>
@@ -107,8 +130,25 @@ export default function CotizacionDetalle() {
       </ol>
 
       {errores.general && <div className="mb-4"><Alerta>{errores.general}</Alerta></div>}
-      {c.estado === "enviada" && <div className="mb-4"><Alerta tipo="info">Enviada el {fechaHora(c.enviada_en!)}. El cliente tiene hasta el {fecha(c.valida_hasta)} para aceptarla. Puedes corregirla y volver a enviarla.</Alerta></div>}
-      {c.estado === "aceptada" && c.pedido && <div className="mb-4"><Alerta tipo="exito">El cliente aceptó el {fechaHora(c.respondida_en!)}. Se creó el pedido <Link to={`/admin/pedidos/${c.pedido.id}`} className="font-semibold underline">{c.pedido.codigo}</Link>: registra el adelanto para empezar la confección.</Alerta></div>}
+      {c.adelanto_estado === "revision" && (
+        <section className="mb-5 flex flex-col gap-4 rounded-2xl border-2 border-amber-300 bg-amber-50 p-4 sm:flex-row sm:items-center">
+          {c.tiene_comprobante
+            ? <ImagenPrivada url={`${API_URL}/comprobantes/cotizacion/${c.id}`} alt="Comprobante del adelanto" className="h-40 w-32 shrink-0 rounded-xl object-cover ring-1 ring-amber-200" />
+            : <div className="flex h-40 w-32 shrink-0 items-center justify-center rounded-xl bg-white p-2 text-center text-xs text-gray-600 ring-1 ring-amber-200">Pagado desde el QR<br />{c.adelanto_referencia?.replace("Pago QR ", "")}</div>}
+          <div className="flex-1 text-sm text-amber-900">
+            <h2 className="font-serif text-lg font-bold text-noche-900">Adelanto por aceptar</h2>
+            <p className="mt-1">{c.cliente?.name} pagó <strong className="text-noche-900">{bs(c.adelanto_requerido)}</strong> ({Math.round((c.adelanto_requerido / Math.max(1, c.monto_total)) * 100)} % de {bs(c.monto_total)}) el {c.adelanto_enviado_en ? fechaHora(c.adelanto_enviado_en) : ""}</p>
+            <p className="mt-1 text-xs">Revisa en tu banco que el dinero llegó. Al aceptar, la cotización queda aceptada, se registra el cobro y el pedido pasa a <strong>Pedidos</strong> para confeccionarse.</p>
+            <div className="mt-3 flex flex-wrap gap-2">
+              <Boton onClick={() => abrirRevision("aceptar")}>Aceptar adelanto</Boton>
+              <Boton variante="secundario" onClick={() => abrirRevision("rechazar")}>Rechazar</Boton>
+            </div>
+          </div>
+        </section>
+      )}
+      {c.estado === "enviada" && c.adelanto_estado !== "revision" && <div className="mb-4"><Alerta tipo="info">Enviada el {fechaHora(c.enviada_en!)}. El cliente tiene hasta el {fecha(c.valida_hasta)} para aceptarla. Puedes corregirla y volver a enviarla.</Alerta></div>}
+      {c.estado === "aceptada" && c.pedido && c.adelanto_en && <div className="mb-4"><Alerta tipo="exito">Adelanto aceptado el {fechaHora(c.adelanto_en)}. El pedido <Link to={`/admin/pedidos/${c.pedido.id}`} className="font-semibold underline">{c.pedido.codigo}</Link> ya está en Pedidos: cámbialo a «En confección» cuando empiecen a coser.</Alerta></div>}
+      {c.estado === "aceptada" && c.pedido && !c.adelanto_en && c.adelanto_estado !== "revision" && <div className="mb-4"><Alerta tipo="info">El cliente aceptó el {fechaHora(c.respondida_en!)} (pedido <Link to={`/admin/pedidos/${c.pedido.id}`} className="font-semibold underline">{c.pedido.codigo}</Link>). Falta que pague el adelanto.</Alerta></div>}
       {c.estado === "rechazada" && <div className="mb-4"><Alerta>El cliente rechazó la cotización el {fechaHora(c.respondida_en!)}.</Alerta></div>}
       {c.estado === "vencida" && <div className="mb-4"><Alerta>La cotización venció el {fecha(c.valida_hasta)} sin respuesta del cliente.</Alerta></div>}
 
@@ -125,6 +165,8 @@ export default function CotizacionDetalle() {
             </div>
             {c.notas_cliente && <p className="mt-4 rounded-lg bg-gray-50 px-4 py-3 text-sm text-gray-700"><span className="block text-xs font-medium text-gray-500">Nota del cliente</span>{c.notas_cliente}</p>}
           </Tarjeta>
+
+          {!!c.colores?.length && <Tarjeta titulo="Telas y colores elegidos por el cliente"><DisenoElegido colores={c.colores} /></Tarjeta>}
 
           <Tarjeta titulo="Materiales por prenda (precios actuales)" sinPadding>
             <Tabla>
@@ -157,14 +199,21 @@ export default function CotizacionDetalle() {
                 </div>
               ) : <p className="text-sm text-gray-500">El cliente todavía no agendó una cita.</p>}
             </Tarjeta>
-            <Tarjeta titulo="Adelanto por QR" acciones={c.adelanto_en && <Insignia tono="verde">Pagado</Insignia>}>
+            <Tarjeta titulo="Adelanto por QR" acciones={c.adelanto_en ? <Insignia tono="verde">Aceptado</Insignia> : c.adelanto_estado === "revision" ? <Insignia tono="ambar">Por aceptar</Insignia> : null}>
               {c.adelanto_en ? (
                 <div className="space-y-2 text-sm">
                   <p className="text-lg font-semibold tabular-nums text-noche-900">{bs(c.adelanto_monto)}</p>
-                  <p className="text-gray-600">Pagado el {fechaHora(c.adelanto_en)}{c.pedido ? <> · registrado en <Link className="text-marca-600" to={`/admin/pedidos/${c.pedido.id}`}>{c.pedido.codigo}</Link></> : null}</p>
+                  <p className="text-gray-600">Aceptado el {fechaHora(c.adelanto_en)}{c.pedido ? <> · registrado en <Link className="text-marca-600" to={`/admin/pedidos/${c.pedido.id}`}>{c.pedido.codigo}</Link></> : null}</p>
                   {c.tiene_comprobante && <ImagenPrivada url={`${API_URL}/comprobantes/cotizacion/${c.id}`} alt="Comprobante del adelanto" className="h-32 rounded-lg object-cover" />}
                 </div>
-              ) : <p className="text-sm text-gray-500">Sin adelanto. Debe pagar {bs(c.adelanto_requerido)} cuando reciba el precio final.</p>}
+              ) : c.adelanto_estado === "revision" ? (
+                <p className="text-sm text-amber-800">El cliente pagó {bs(c.adelanto_requerido)}. Acéptalo o recházalo en el recuadro amarillo de arriba.</p>
+              ) : (
+                <div className="space-y-1 text-sm text-gray-500">
+                  <p>Sin adelanto. Debe pagar {bs(c.adelanto_requerido)} cuando reciba el precio final.</p>
+                  {c.adelanto_motivo_rechazo && <p className="text-red-600">Último comprobante rechazado: {c.adelanto_motivo_rechazo}</p>}
+                </div>
+              )}
             </Tarjeta>
           </div>
         </div>
@@ -207,6 +256,20 @@ export default function CotizacionDetalle() {
           {!editable && c.mensaje_taller && <Tarjeta titulo="Mensaje enviado"><p className="text-sm text-gray-700">{c.mensaje_taller}</p></Tarjeta>}
         </div>
       </div>
+
+      <Modal abierto={Boolean(revision)} titulo={revision === "aceptar" ? "Aceptar el adelanto" : "Rechazar el adelanto"} alCerrar={() => setRevision(null)} pie={<>
+        <Boton variante="secundario" onClick={() => setRevision(null)}>Volver</Boton>
+        <Boton cargando={revisando} variante={revision === "rechazar" ? "peligro" : undefined} onClick={revisarAdelanto}>{revision === "aceptar" ? "Sí, aceptar" : "Rechazar"}</Boton>
+      </>}>
+        {revision === "aceptar" ? (
+          <p className="text-sm text-gray-600">Confirmas que recibiste <b>{bs(c.adelanto_requerido)}</b> de {c.cliente?.name}. La cotización {c.codigo} queda aceptada y el pedido de confección pasa a <b>Pedidos</b> como reservado. Se avisa al cliente por correo.</p>
+        ) : (
+          <Campo etiqueta="Motivo (lo verá el cliente)" error={errorRevision}>
+            <AreaTexto rows={3} maxLength={255} value={motivo} onChange={(e) => setMotivo(e.target.value)} placeholder="Ej. El monto no llegó a la cuenta del negocio." />
+          </Campo>
+        )}
+        {revision === "aceptar" && errorRevision && <div className="mt-3"><Alerta>{errorRevision}</Alerta></div>}
+      </Modal>
 
       <Modal abierto={confirmar} titulo="Enviar cotización" alCerrar={() => setConfirmar(false)} pie={<>
         <Boton variante="secundario" onClick={() => setConfirmar(false)}>Volver</Boton>

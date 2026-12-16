@@ -24,6 +24,8 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->prepend(\App\Http\Middleware\SoloPagoEnTunel::class);
         // El botón "Cancelar" de la página del QR no lleva token CSRF: el enlace ya va firmado (código + vigencia)
         $middleware->validateCsrfTokens(except: ['pago/*']);
+        // El túnel (Cloudflare) llega por https: así los enlaces y redirecciones de /pago salen con https
+        $middleware->trustProxies(at: '*', headers: Request::HEADER_X_FORWARDED_PROTO);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         // Las rutas /api siempre responden en JSON (nunca con páginas HTML de error).

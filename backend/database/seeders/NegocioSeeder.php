@@ -3,15 +3,13 @@
 namespace Database\Seeders;
 
 use App\Models\Configuracion;
-use App\Models\Danza;
 use App\Models\Diapositiva;
 use App\Models\Evento;
-use App\Models\Tienda;
 use App\Models\Vestimenta;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\Storage;
 
-/** Tiendas afiliadas, eventos folklóricos, carrusel de la portada y QR de pago de prueba. */
+/** Eventos folklóricos, carrusel de la portada y QR de pago de prueba. */
 class NegocioSeeder extends Seeder
 {
     public function run(): void
@@ -20,29 +18,8 @@ class NegocioSeeder extends Seeder
 
         // QR de pago del negocio (Banco BISA). El administrador lo puede cambiar en Configuración.
         // El QR de pago lo genera el sistema con estos datos de cuenta (ficticios, de demostración)
-        Configuracion::guardar(['qr_pago' => null, 'banco_nombre' => 'Banco Andino (demo)', 'cuenta_numero' => '1000456789',
+        Configuracion::guardar(['qr_pago' => null, 'banco_nombre' => 'Banco Andino', 'cuenta_numero' => '1000456789',
             'titular_qr' => 'FOLK COST TRAJES FOLKLORICOS', 'whatsapp' => '59164194195']);
-
-        $d = Danza::pluck('id', 'nombre');
-        $tiendas = [
-            ['Bordados Illimani', 'Alquiler y confección', 'Taller familiar con 20 años bordando morenadas y caporales para el Gran Poder.',
-                'Calle Max Paredes 845, zona Gran Poder', 'La Paz', '71523344', '2 2461122', 0.10, ['Morenada', 'Caporales'], []],
-            ['Diablada Oruro Artesanías', 'Alquiler de trajes', 'Máscaras de latón y trajes completos de diablada.',
-                'Av. 6 de Agosto 412, frente al Santuario del Socavón', 'Oruro', '72456789', null, 0.12, ['Diablada'], ['Traje de Diablada']],
-            ['Tinkus del Norte', 'Alquiler de trajes', 'Trajes de tinku tejidos en aguayo, para jóvenes y niños.',
-                'Calle Sagárnaga 230', 'La Paz', '68012345', null, 0.08, ['Tinku'], ['Traje tradicional de Tinku', 'Tinku infantil']],
-            ['Saya Afro Coroico', 'Alquiler y confección', 'Polleras y blusas de saya afroboliviana con encajes de colores.',
-                'Plaza principal s/n', 'Coroico', '76543210', null, 0.10, ['Saya', 'Caporales'], ['Traje femenino de Saya', 'Saya infantil (niña)']],
-        ];
-        foreach ($tiendas as [$nombre, $giro, $desc, $dir, $ciudad, $cel, $fijo, $comision, $danzas, $trajes]) {
-            $t = Tienda::updateOrCreate(['nombre' => $nombre], [
-                'giro' => $giro, 'descripcion' => $desc, 'direccion' => $dir, 'ciudad' => $ciudad, 'telefono' => $cel, 'telefono_fijo' => $fijo,
-                'horario' => 'Lunes a sábado, 9:00 a 19:00', 'mapa_url' => 'https://maps.google.com/?q='.urlencode("{$dir}, {$ciudad}"),
-                'comision' => $comision, 'titular_qr' => $nombre, 'activo' => true,
-            ]);
-            $t->danzas()->sync(collect($danzas)->map(fn ($x) => $d[$x])->all());
-            // El sistema lo contrata una sola tienda: los trajes son del propio negocio (sin tienda afiliada).
-        }
 
         $eventos = [
             ['Carnaval de Oruro 2027', '2027-02-06', '2027-02-08', 'Oruro', 'Av. Cívica y Santuario del Socavón', 'Obra Maestra del Patrimonio Oral e Intangible de la Humanidad. Diabladas, morenadas, caporales y más de 50 conjuntos.'],

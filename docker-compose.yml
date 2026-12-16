@@ -1,0 +1,97 @@
+# Folk Cost con Docker: base de datos + backend (Laravel) + frontend (React) + tareas programadas.
+# Levantar:  docker compose up -d --build      Ver logs:  docker compose logs -f      Apagar:  docker compose down
+name: folkcost
+
+services:
+  # PostgreSQL 18: los datos quedan guardados en el volumen "datos_postgres" (no se borran al apagar)
+  db:
+    image: postgres:18-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: folkcost
+      POSTGRES_USER: folkcost
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-folkcost_docker}
+      TZ: America/La_Paz
+    ports:
+      - "5433:5432"          # desde tu PC (pgAdmin): localhost, puerto 5433 (el 5432 lo usa tu PostgreSQL de Windows)
+    volumes:
+      - datos_postgres:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U folkcost -d folkcost"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  # Laravel 12 (PHP 8.3 con la extensión de PostgreSQL ya instalada)
+  backend:
+    build: ./backend
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment: &entorno_backend
+      DB_CONNECTION: pgsql
+      DB_HOST: db
+      DB_PORT: "5432"
+      DB_DATABASE: folkcost
+      DB_USERNAME: folkcost
+      DB_PASSWORD: ${DB_PASSWORD:-folkcost_docker}
+      APP_URL: http://localhost:8000
+      FRONTEND_URL: http://localhost:5173
+      PHP_CLI_SERVER_WORKERS: "4"
+      TUNEL_METRICAS: http://tunel:2000     # de aquí el backend lee la dirección pública del QR
+      TZ: America/La_Paz
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./backend:/var/www/html            # el código de tu PC: lo que cambies se ve al instante
+      - vendor_backend:/var/www/html/vendor  # librerías de PHP propias del contenedor (Linux)
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8000/up > /dev/null || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+      start_period: 60s
+
+  # Tareas programadas de Laravel (respaldo diario de la base, vencimiento de cotizaciones...)
+  programador:
+    build: ./backend
+    restart: unless-stopped
+    entrypoint: ["php", "artisan", "schedule:work"]
+    depends_on:
+      backend:
+        condition: service_healthy
+    environment: *entorno_backend
+    volumes:
+      - ./backend:/var/www/html
+      - vendor_backend:/var/www/html/vendor
+
+  # Túnel gratuito de Cloudflare: publica SOLO la página del QR de pago (/pago/...) para abrirla desde el celular.
+  # La dirección https://….trycloudflare.com cambia en cada arranque; el backend la toma sola para armar el QR.
+  tunel:
+    image: cloudflare/cloudflared:latest
+    restart: unless-stopped
+    command: ["tunnel", "--metrics", "0.0.0.0:2000", "--url", "http://backend:8000"]
+    depends_on:
+      backend:
+        condition: service_healthy
+
+  # React + Vite (modo desarrollo: los cambios en el código se ven al guardar)
+  frontend:
+    build: ./frontend
+    restart: unless-stopped
+    depends_on:
+      - backend
+    environment:
+      VITE_API_URL: http://localhost:8000/api
+      VITE_EN_DOCKER: "true"
+    ports:
+      - "5173:5173"
+    volumes:
+      - ./frontend:/app
+      - node_modules_frontend:/app/node_modules   # módulos de Node propios del contenedor (Linux)
+
+volumes:
+  datos_postgres:
+  vendor_backend:
+  node_modules_frontend:

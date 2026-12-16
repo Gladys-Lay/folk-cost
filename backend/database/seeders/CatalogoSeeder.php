@@ -82,8 +82,8 @@ class CatalogoSeeder extends Seeder
                     ['Hilo metálico dorado', 'Bordado', 6, true], ['Galón dorado fino', 'Pollera', 5, true],
                 ]],
             ['Morenada', 'Traje de Moreno', 'Hombre', 'alta', 300, 25,
-                'Traje de moreno con pechera bordada y matraca.', [
-                    ['Terciopelo alemán', 'Chaqueta', 4, true], ['Forro', 'Chaqueta', 3, false], ['Piedras de cristal', 'Pechera', 12, true],
+                'Traje de moreno con pechera bordada, pantalón y matraca.', [
+                    ['Terciopelo alemán', 'Chaqueta', 4, true], ['Tela satinada', 'Pantalón', 2, true], ['Forro', 'Chaqueta', 3, false], ['Piedras de cristal', 'Pechera', 12, true],
                     ['Hilo metálico dorado', 'Bordado', 8, true], ['Matraca de morenada', 'Matraca', 1, false],
                 ]],
             ['Caporales', 'Traje de Caporal', 'Hombre', 'alta', 220, 15,
@@ -98,14 +98,14 @@ class CatalogoSeeder extends Seeder
                     ['Lentejuela checa', 'Falda', 3, true], ['Botas de caporal de cuero', 'Botas', 1, true],
                 ]],
             ['Diablada', 'Traje de Diablada', 'Hombre', 'alta', 320, 30,
-                'Máscara, capa y pechera con bordado en hilo metálico.', [
-                    ['Máscara de diablada (latón)', 'Máscara', 1, true], ['Terciopelo alemán', 'Capa', 3, true], ['Tela satinada', 'Pechera', 2, true],
+                'Máscara, capa, pechera y pantalón con bordado en hilo metálico.', [
+                    ['Máscara de diablada (latón)', 'Máscara', 1, true], ['Tela satinada', 'Pantalón', 2, true], ['Terciopelo alemán', 'Capa', 3, true], ['Tela satinada', 'Pechera', 2, true],
                     ['Lentejuela checa', 'Capa', 5, true], ['Piedras de cristal', 'Pechera', 10, true],
                     ['Hilo metálico dorado', 'Bordado', 8, true], ['Forro', 'Capa', 3, false],
                 ]],
             ['Tinku', 'Traje tradicional de Tinku', 'Hombre', 'media', 120, 8,
-                'Chaleco de aguayo, camisa, montera y abarcas.', [
-                    ['Tejido de aguayo', 'Chaleco', 2, false], ['Tela satinada', 'Camisa', 2, true], ['Cinta decorativa', 'Chaleco', 4, false],
+                'Chaleco de aguayo, camisa, pantalón, montera y abarcas.', [
+                    ['Tejido de aguayo', 'Chaleco', 2, false], ['Tela satinada', 'Camisa', 2, true], ['Pana', 'Pantalón', 2, true], ['Cinta decorativa', 'Chaleco', 4, false],
                     ['Montera de tinku', 'Montera', 1, false], ['Abarcas', 'Abarcas', 1, false], ['Hilo de bordar', 'Bordado', 3, false],
                 ]],
             ['Saya', 'Traje femenino de Saya', 'Mujer', 'media', 130, 10,
@@ -120,16 +120,16 @@ class CatalogoSeeder extends Seeder
                     ['Sombrero con cintas', 'Sombrero', 1, false], ['Honda de lana', 'Honda', 1, false],
                 ]],
             ['Kullawada', 'Traje de Kullawada', 'Hombre', 'alta', 230, 18,
-                'Chaqueta con brillos, faldón bordado, sombrero alto con plumas y rueca de hilar.', [
-                    ['Terciopelo alemán', 'Chaqueta', 3, true], ['Lentejuela checa', 'Chaqueta', 4, true], ['Tela satinada', 'Faldón', 2, true],
+                'Chaqueta con brillos, pantalón, faldón bordado, sombrero alto con plumas y rueca de hilar.', [
+                    ['Terciopelo alemán', 'Chaqueta', 3, true], ['Tela satinada', 'Pantalón', 2, true], ['Lentejuela checa', 'Chaqueta', 4, true], ['Tela satinada', 'Faldón', 2, true],
                     ['Hilo metálico dorado', 'Bordado', 5, true], ['Sombrero con plumas', 'Sombrero', 1, false], ['Rueca decorada', 'Rueca', 1, false],
                 ]],
             // Las 7 danzas tienen traje de mujer y de varón (cada uno con su foto)
             ['Diablada', 'Traje de China Supay', 'Mujer', 'alta', 280, 25,
                 'Pollera corta bordada, blusa con capa, máscara de China Supay y botas.', [
                     ['Máscara de diablada (latón)', 'Máscara', 1, true], ['Tela satinada', 'Pollera', 3, true], ['Terciopelo alemán', 'Capa', 2, true],
-                    ['Lentejuela checa', 'Pollera', 4, true], ['Piedras de cristal', 'Blusa', 8, true], ['Hilo metálico dorado', 'Bordado', 6, true],
-                    ['Forro', 'Pollera', 2, false],
+                    ['Lentejuela checa', 'Pollera', 4, true], ['Tela satinada', 'Blusa', 2, true], ['Piedras de cristal', 'Blusa', 8, true], ['Hilo metálico dorado', 'Bordado', 6, true],
+                    ['Forro', 'Pollera', 2, false], ['Botas de caporal de cuero', 'Botas', 1, false],
                 ]],
             ['Tinku', 'Traje de Tinku (mujer)', 'Mujer', 'media', 120, 8,
                 'Pollera y manta de aguayo, blusa bordada, montera y abarcas.', [
@@ -142,13 +142,13 @@ class CatalogoSeeder extends Seeder
                     ['Hilo de bordar', 'Bordado', 3, false], ['Sombrero con cintas', 'Sombrero', 1, false],
                 ]],
             ['Llamerada', 'Traje de Llamerada (mujer)', 'Mujer', 'media', 140, 10,
-                'Pollera de colores, manta, sombrero con cintas y honda de lana.', [
-                    ['Tela satinada', 'Pollera', 4, true], ['Tejido de aguayo', 'Manta', 2, true], ['Cinta decorativa', 'Pollera', 6, false],
+                'Pollera de colores, blusa, manta, sombrero con cintas y honda de lana.', [
+                    ['Tela satinada', 'Pollera', 4, true], ['Tela satinada', 'Blusa', 2, true], ['Tejido de aguayo', 'Manta', 2, true], ['Cinta decorativa', 'Pollera', 6, false],
                     ['Sombrero con cintas', 'Sombrero', 1, false], ['Honda de lana', 'Honda', 1, false],
                 ]],
             ['Kullawada', 'Traje de Kullawada (mujer)', 'Mujer', 'alta', 230, 18,
-                'Pollera y manta bordadas con brillos, sombrero alto con plumas y rueca de hilar.', [
-                    ['Tela satinada', 'Pollera', 4, true], ['Terciopelo alemán', 'Manta', 2, true], ['Lentejuela checa', 'Pollera', 4, true],
+                'Pollera, blusa y manta bordadas con brillos, sombrero alto con plumas y rueca de hilar.', [
+                    ['Tela satinada', 'Pollera', 4, true], ['Encaje sintético', 'Blusa', 2, true], ['Terciopelo alemán', 'Manta', 2, true], ['Lentejuela checa', 'Pollera', 4, true],
                     ['Hilo metálico dorado', 'Bordado', 5, true], ['Sombrero con plumas', 'Sombrero', 1, false], ['Rueca decorada', 'Rueca', 1, false],
                 ]],
             ['Caporales', 'Caporal infantil', 'Niño', 'media', 110, 10,
@@ -162,16 +162,16 @@ class CatalogoSeeder extends Seeder
                     ['Lentejuela plástica', 'Pollera', 3, true], ['Piedras acrílicas', 'Blusa', 6, true],
                 ]],
             ['Tinku', 'Tinku infantil', 'Niño', 'baja', 70, 6,
-                'Chaleco de aguayo, camisa y montera pequeña.', [
-                    ['Tejido de aguayo', 'Chaleco', 1, false], ['Tela satinada', 'Camisa', 1, true], ['Montera de tinku', 'Montera', 1, false],
+                'Chaleco de aguayo, camisa, pantalón y montera pequeña.', [
+                    ['Tejido de aguayo', 'Chaleco', 1, false], ['Tela satinada', 'Camisa', 1, true], ['Pana', 'Pantalón', 1, true], ['Montera de tinku', 'Montera', 1, false],
                 ]],
             ['Saya', 'Saya infantil (niña)', 'Niño', 'baja', 70, 6,
                 'Pollera y blusa de colores vivos para niñas.', [
                     ['Tela satinada', 'Pollera', 3, true], ['Encaje sintético', 'Blusa', 2, true], ['Cinta decorativa', 'Pollera', 4, false],
                 ]],
             ['Diablada', 'Diablada infantil', 'Niño', 'media', 140, 12,
-                'Capa y pechera bordadas, con máscara liviana para niños.', [
-                    ['Máscara de diablada (yeso)', 'Máscara', 1, false], ['Tela satinada', 'Capa', 2, true], ['Lentejuela plástica', 'Capa', 2, true],
+                'Capa, pechera y pantalón, con máscara liviana para niños.', [
+                    ['Máscara de diablada (yeso)', 'Máscara', 1, false], ['Tela satinada', 'Pantalón', 1, true], ['Tela satinada', 'Capa', 2, true], ['Lentejuela plástica', 'Capa', 2, true],
                     ['Piedras acrílicas', 'Pechera', 6, true], ['Forro', 'Capa', 2, false],
                 ]],
             ['Llamerada', 'Llamerada infantil', 'Niño', 'baja', 60, 6,
@@ -180,8 +180,8 @@ class CatalogoSeeder extends Seeder
                     ['Honda de lana', 'Honda', 1, false],
                 ]],
             ['Kullawada', 'Kullawada infantil', 'Niño', 'media', 110, 10,
-                'Chaqueta con brillos, faldón y sombrero con plumas en tamaño niño.', [
-                    ['Tela satinada', 'Chaqueta', 2, true], ['Lentejuela plástica', 'Chaqueta', 2, true], ['Galón dorado', 'Faldón', 2, true],
+                'Chaqueta con brillos, pantalón, faldón y sombrero con plumas en tamaño niño.', [
+                    ['Tela satinada', 'Chaqueta', 2, true], ['Tela satinada', 'Pantalón', 1, true], ['Lentejuela plástica', 'Chaqueta', 2, true], ['Galón dorado', 'Faldón', 2, true],
                     ['Sombrero con plumas', 'Sombrero', 1, false], ['Rueca decorada', 'Rueca', 1, false],
                 ]],
         ];
@@ -214,6 +214,12 @@ class CatalogoSeeder extends Seeder
                 'oferta_hasta' => $nombre === 'Traje de Caporal' ? now()->addDays(20)->toDateString() : null,
             ]);
 
+            // Datos de ejemplo: casi todo el catálogo es antiguo; solo dos trajes llegaron hace poco («Novedad»)
+            if ($vestimenta->wasRecentlyCreated) {
+                $llegada = in_array($nombre, ['Traje de China Supay', 'Traje de Kullawada (mujer)'], true) ? now()->subDays(5) : now()->subMonths(4);
+                $vestimenta->forceFill(['created_at' => $llegada])->saveQuietly();
+            }
+
             $vestimenta->materiales()->detach();
             foreach ($receta as [$material, $componente, $cantidad, $personalizable]) {
                 $vestimenta->materiales()->attach($materiales[$material]->id, [
@@ -232,6 +238,11 @@ class CatalogoSeeder extends Seeder
                     ]);
                 }
             }
+        }
+
+        // Tonos en que el taller consigue cada tela (diseño 2D de la confección); las demás telas: todos
+        foreach (Material::COLORES_INICIALES as $nombre => $colores) {
+            Material::where('nombre', $nombre)->where('categoria', 'Tela')->whereNull('colores')->update(['colores' => json_encode($colores)]);
         }
     }
 }

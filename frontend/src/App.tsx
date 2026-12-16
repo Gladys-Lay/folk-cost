@@ -41,12 +41,10 @@ import Cotizaciones from "./pages/admin/Cotizaciones"
 import CotizacionDetalle from "./pages/admin/CotizacionDetalle"
 import Configuracion from "./pages/admin/Configuracion"
 import Consultas from "./pages/admin/Consultas"
-import AdelantosQr from "./pages/admin/AdelantosQr"
+import Pagos from "./pages/admin/Pagos"
 import Recibo from "./pages/comun/Recibo"
 import ReciboAdelanto from "./pages/comun/ReciboAdelanto"
 import VerificarRecibo from "./pages/publico/VerificarRecibo"
-import TiendasPublicas from "./pages/publico/Tiendas"
-import TiendaDetalle from "./pages/publico/TiendaDetalle"
 import Terminos from "./pages/publico/Terminos"
 
 /*
@@ -77,14 +75,12 @@ export default function App() {
             <Route path="/admin/pedidos/:id/recibo" element={<RequiereRol rol="admin"><Recibo admin /></RequiereRol>} />
 
             <Route element={<LayoutPublico />}>
-              <Route path="/tiendas" element={<TiendasPublicas />} />
-              <Route path="/tiendas/:id" element={<TiendaDetalle />} />
               <Route path="/terminos" element={<Terminos />} />
               <Route path="/verificar/:codigo" element={<VerificarRecibo />} />
               <Route path="/" element={<Inicio />} />
               <Route path="/catalogo" element={<Catalogo />} />
               <Route path="/catalogo/:id" element={<VestimentaDetalle />} />
-              <Route path="/confeccion" element={<RequiereRol rol="cliente"><Confeccion /></RequiereRol>} />
+              <Route path="/confeccion" element={<Confeccion />} />
               <Route path="/nosotros" element={<Nosotros />} />
               <Route path="/contacto" element={<Contacto />} />
               <Route path="/mi-panel" element={<RequiereRol rol="cliente"><MiPanel /></RequiereRol>} />
@@ -100,13 +96,15 @@ export default function App() {
             <Route path="/admin" element={<RequiereRol rol="admin"><LayoutAdmin /></RequiereRol>}>
               <Route index element={<Dashboard />} />
               <Route path="pedidos" element={<Pedidos />} />
-              <Route path="alquileres" element={<Pedidos tipo="alquiler" />} />
-              <Route path="confeccion" element={<Pedidos tipo="confeccion" />} />
+              {/* Direcciones antiguas del menú: ahora son pestañas de Pedidos */}
+              <Route path="alquileres" element={<Navigate to="/admin/pedidos?servicio=alquiler" replace />} />
+              <Route path="confeccion" element={<Navigate to="/admin/pedidos?servicio=confeccion&estado=en_confeccion" replace />} />
               <Route path="cotizaciones" element={<Cotizaciones />} />
               <Route path="cotizaciones/:id" element={<CotizacionDetalle />} />
               <Route path="configuracion" element={<Configuracion />} />
               <Route path="consultas" element={<Consultas />} />
-              <Route path="adelantos-qr" element={<AdelantosQr />} />
+              <Route path="pagos" element={<Pagos />} />
+              <Route path="adelantos-qr" element={<Navigate to="/admin/pagos" replace />} />
               <Route path="categorias" element={<Navigate to="/admin/vestimentas?ver=categorias" replace />} />
               <Route path="pedidos/:id" element={<PedidoDetalle />} />
               <Route path="clientes" element={<Clientes />} />

@@ -15,7 +15,7 @@ use Throwable;
  * Banco de demostración + webhook de pagos (SIMULACIÓN para el proyecto académico).
  *
  * Flujo, igual que con un banco real:
- *  1. El cliente escanea el QR y toca "Cancelar" en la página /pago/{codigo}  (hace de app del banco).
+ *  1. El cliente escanea el QR y toca "Cancelar" en la página /pago/{token}  (hace de app del banco).
  *  2. El "banco" arma un aviso de pago (evento pago.completado) firmado con HMAC-SHA256 → pagar().
  *  3. El sistema lo recibe en su webhook → recibirWebhook(): valida la firma, evita duplicados
  *     (mismo id de transacción) y registra el pago: el pedido queda reservado / la cotización con adelanto.
@@ -74,7 +74,7 @@ class BancoDemo
             return self::anotar($e, true, 'Evento ignorado: '.($e['tipo'] ?? '?'));
         }
         $referencia = 'Pago QR '.$e['id'];
-        if (Pago::where('referencia', $referencia)->exists()) {
+        if (Pago::where('referencia', $referencia)->exists() || Cotizacion::where('adelanto_referencia', $referencia)->exists()) {
             return self::anotar($e, true, 'Aviso repetido: esta transacción ya estaba registrada.') + ['duplicado' => true];
         }
 
@@ -105,20 +105,15 @@ class BancoDemo
         if (! in_array($c->estado, ['enviada', 'aceptada'], true)) {
             throw ValidationException::withMessages(['codigo' => 'La cotización ya no admite pagos ('.$c->estado.').']);
         }
-        $monto = (float) $c->adelanto_requerido;
-        self::revisarMonto($e, $monto);
-
-        if ($c->estado === 'enviada') {
-            $c = app(CotizacionService::class)->responder($c, $c->cliente, true);   // al pagar, el cliente acepta
+        if ($c->adelanto_enviado_en) {
+            throw ValidationException::withMessages(['codigo' => 'El adelanto de esta cotización ya está en revisión.']);
         }
-        $pedido = $c->pedido()->firstOrFail();
-        app(PedidoService::class)->registrarPago($pedido, $c->cliente, [
-            'tipo' => 'adelanto', 'metodo' => 'qr', 'monto' => $monto,
-            'fecha_pago' => now()->toDateString(), 'referencia' => $referencia,
-        ]);
-        $c->update(['adelanto_monto' => $monto, 'adelanto_en' => now()]);
+        self::revisarMonto($e, (float) $c->adelanto_requerido);
 
-        return "Adelanto de {$c->codigo} registrado; pedido {$pedido->codigo} confirmado.";
+        // El dinero llegó, pero el adelanto de confección lo acepta el administrador (queda en revisión)
+        app(CotizacionService::class)->enviarAdelanto($c, null, $referencia);
+
+        return "Adelanto de {$c->codigo} recibido; queda en revisión hasta que el taller lo acepte.";
     }
 
     private static function pagarPedido(array $e, string $referencia): string

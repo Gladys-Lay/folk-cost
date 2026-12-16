@@ -16,7 +16,6 @@ interface Resumen {
   cotizaciones_esperando: number
   consultas_nuevas: number
   comprobantes_por_revisar: number
-  tiendas_activas: number
   mas_alquilados: { id: number; nombre: string; veces: number; prendas: number }[]
   sin_adelanto: number
   atrasados: number
@@ -28,6 +27,7 @@ interface Resumen {
   en_linea: number
   fletes_por: Record<Periodo, FilaPeriodo[]>
   entregas: { atrasadas: number; en_confeccion: number; terminadas: number }
+  garantias?: { en_tienda: number; efectivo: number; hoy: number; atrasadas: number; lista: { pedido_id: number; codigo: string; cliente: string | null; grupo: "grande" | "pequeno"; resumen: string; efectivo: number; devolucion: string | null; atrasada: boolean }[] }
   lista_atrasados: PedidoCorto[]
   proximos_recojos: PedidoCorto[]
 }
@@ -146,6 +146,40 @@ export default function Dashboard() {
         </Tarjeta>
       </div>
 
+      {r.garantias && (
+        <Tarjeta titulo="Garantías en custodia" className="mt-6" sinPadding acciones={<Link to="/admin/pedidos?servicio=alquiler&estado=entregado" className="text-sm text-marca-600 hover:text-marca-700">Alquileres →</Link>}>
+          <div className="grid grid-cols-2 gap-3 p-5 sm:grid-cols-4">
+            {[["En la tienda ahora", String(r.garantias.en_tienda), ""], ["Efectivo en garantía", bs(r.garantias.efectivo), ""], ["Por devolver hoy", String(r.garantias.hoy), ""],
+              ["Con atraso", String(r.garantias.atrasadas), r.garantias.atrasadas ? "rojo" : ""]].map(([t, v, tono]) => (
+              <div key={t} className={`rounded-xl border px-4 py-3 ${tono ? "border-red-200 bg-red-50" : "border-gray-200"}`}>
+                <p className={`text-xs ${tono ? "text-red-700" : "text-gray-500"}`}>{t}</p>
+                <p className={`mt-1 text-2xl font-semibold tabular-nums ${tono ? "text-red-700" : "text-noche-900"}`}>{v}</p>
+              </div>
+            ))}
+          </div>
+          {r.garantias.lista.length === 0 ? <p className="border-t border-gray-100 px-5 py-4 text-sm text-gray-500">La tienda no tiene garantías guardadas en este momento.</p> : (
+            <div className="overflow-x-auto border-t border-gray-100">
+              <table className="w-full min-w-[640px] text-sm">
+                <thead className="bg-gray-50 text-left text-xs font-semibold uppercase tracking-wide text-gray-500">
+                  <tr><th className="px-5 py-2">Pedido</th><th className="px-3 py-2">Garantía</th><th className="px-3 py-2 text-right">Efectivo</th><th className="px-5 py-2">Devolución</th></tr>
+                </thead>
+                <tbody className="divide-y divide-gray-100">
+                  {r.garantias.lista.map((g) => (
+                    <tr key={g.pedido_id} className="hover:bg-gray-50">
+                      <td className="px-5 py-2.5"><Link to={`/admin/pedidos/${g.pedido_id}`} className="font-medium text-noche-900 hover:text-marca-600">{g.codigo}</Link>
+                        <span className="block text-xs text-gray-500">{g.cliente}{g.grupo === "grande" ? " · grupo grande" : ""}</span></td>
+                      <td className="px-3 py-2.5 text-gray-700">{g.resumen}</td>
+                      <td className="px-3 py-2.5 text-right tabular-nums">{bs(g.efectivo)}</td>
+                      <td className="px-5 py-2.5">{g.devolucion ? fecha(g.devolucion) : "—"}{g.atrasada && <span className="ml-2"><Insignia tono="rojo">Atrasada</Insignia></span>}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </Tarjeta>
+      )}
+
       <div className="mt-6 grid gap-6 lg:grid-cols-2">
         <Tarjeta titulo="Trajes más alquilados" acciones={<Link to="/admin/reportes?tipo=mas-alquilados" className="text-sm text-marca-600 hover:text-marca-700">Reporte →</Link>}>
           {!r.mas_alquilados.length ? <p className="text-sm text-gray-500">Todavía no hay alquileres.</p> : (
@@ -162,7 +196,7 @@ export default function Dashboard() {
         <Tarjeta titulo="Adelantos por QR">
           <p className="text-sm text-gray-600">Consulta quién pagó su adelanto con el QR, cuándo y cuánto. Es un registro de solo lectura.</p>
           {r.comprobantes_por_revisar > 0 && <p className="mt-2 text-sm font-semibold text-amber-700">{r.comprobantes_por_revisar} comprobante(s) esperan revisión.</p>}
-          <Link to="/admin/adelantos-qr" className="mt-3 inline-block text-sm font-semibold text-marca-600">Ver adelantos →</Link>
+          <Link to="/admin/pagos" className="mt-3 inline-block text-sm font-semibold text-marca-600">Ver pagos →</Link>
         </Tarjeta>
       </div>
     </>

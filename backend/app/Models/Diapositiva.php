@@ -9,7 +9,7 @@ class Diapositiva extends Model
 {
     protected $table = 'carrusel';
 
-    protected $fillable = ['imagen', 'titulo', 'subtitulo', 'boton', 'enlace', 'orden', 'activo'];
+    protected $fillable = ['imagen', 'titulo', 'subtitulo', 'boton', 'enlace', 'orden', 'activo', 'actualizado_por'];
 
     protected $hidden = ['imagen'];
 

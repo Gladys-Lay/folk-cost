@@ -16,8 +16,7 @@ use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\CatalogoController;
 use App\Http\Controllers\Api\MisPedidosController;
 use App\Http\Controllers\Api\ReciboController;
-use App\Http\Controllers\Api\TiendaPublicaController;
-use App\Http\Controllers\Api\Admin\TiendaController;
+use App\Http\Controllers\Api\PortadaController;
 use App\Http\Controllers\Api\Admin\EventoController;
 use App\Http\Controllers\Api\Admin\CarruselController;
 use App\Http\Controllers\Api\Admin\RespaldoController;
@@ -65,10 +64,8 @@ Route::post('webhooks/banco', \App\Http\Controllers\Api\WebhookBancoController::
 Route::get('configuracion', [CatalogoController::class, 'configuracion']);
 Route::post('consultas', [ConsultaController::class, 'store'])->middleware('throttle:correos');
 Route::get('recibos/verificar/{codigo}', [ReciboController::class, 'verificar'])->middleware('throttle:cotizar');
-Route::get('tiendas', [TiendaPublicaController::class, 'index']);
-Route::get('tiendas/{tienda}', [TiendaPublicaController::class, 'show']);
-Route::get('eventos', [TiendaPublicaController::class, 'eventos']);
-Route::get('carrusel', [TiendaPublicaController::class, 'carrusel']);
+Route::get('eventos', [PortadaController::class, 'eventos']);
+Route::get('carrusel', [PortadaController::class, 'carrusel']);
 Route::get('comprobantes/cotizacion/{cotizacion}', [MisCotizacionesController::class, 'comprobante'])->middleware(['auth:sanctum']);
 Route::get('comprobantes/{pedido}', [ReciboController::class, 'comprobante'])->middleware(['auth:sanctum']);
 
@@ -109,18 +106,15 @@ Route::middleware(['auth:sanctum', 'actividad', 'rol:admin'])->prefix('admin')->
     Route::post('cotizaciones/{cotizacion}/calcular', [CotizacionController::class, 'calcular']);
     Route::post('cotizaciones/{cotizacion}/enviar', [CotizacionController::class, 'enviar']);
     Route::post('cotizaciones/{cotizacion}/cita', [CotizacionController::class, 'estadoCita']);
+    Route::post('cotizaciones/{cotizacion}/adelanto/aceptar', [CotizacionController::class, 'aceptarAdelanto']);
+    Route::post('cotizaciones/{cotizacion}/adelanto/rechazar', [CotizacionController::class, 'rechazarAdelanto']);
     Route::get('consultas', [ConsultaController::class, 'index']);
     Route::patch('consultas/{consulta}', [ConsultaController::class, 'atender']);
     Route::get('configuracion', [ConfiguracionController::class, 'show']);
     Route::put('configuracion', [ConfiguracionController::class, 'update']);
     Route::post('configuracion/qr', [ConfiguracionController::class, 'subirQr']);
     Route::delete('configuracion/qr', [ConfiguracionController::class, 'quitarQr']);
-    // Tiendas afiliadas, eventos, carrusel (fotos) y respaldos
-    Route::get('tiendas', [TiendaController::class, 'index']);
-    Route::post('tiendas', [TiendaController::class, 'store']);
-    Route::get('tiendas/{tienda}', [TiendaController::class, 'show']);
-    Route::post('tiendas/{tienda}', [TiendaController::class, 'update']);   // POST porque lleva fotos (multipart)
-    Route::delete('tiendas/{tienda}', [TiendaController::class, 'destroy']);
+    // Eventos, carrusel (fotos) y respaldos
     Route::get('eventos', [EventoController::class, 'index']);
     Route::post('eventos', [EventoController::class, 'store']);
     Route::post('eventos/{evento}', [EventoController::class, 'update']);
@@ -129,7 +123,7 @@ Route::middleware(['auth:sanctum', 'actividad', 'rol:admin'])->prefix('admin')->
     Route::post('carrusel', [CarruselController::class, 'store']);
     Route::post('carrusel/{diapositiva}', [CarruselController::class, 'update']);
     Route::delete('carrusel/{diapositiva}', [CarruselController::class, 'destroy']);
-    Route::get('adelantos-qr', \App\Http\Controllers\Api\Admin\AdelantoQrController::class);   // solo lectura
+    Route::get('pagos', \App\Http\Controllers\Api\Admin\PagoController::class);   // todos los cobros, solo lectura
     Route::get('respaldos', [RespaldoController::class, 'index']);
     Route::post('respaldos', [RespaldoController::class, 'store']);
     Route::get('respaldos/{archivo}', [RespaldoController::class, 'descargar'])->where('archivo', 'folkcost-[0-9-]+\.zip');
@@ -146,6 +140,7 @@ Route::middleware(['auth:sanctum', 'actividad', 'rol:admin'])->prefix('admin')->
     Route::get('pedidos/{pedido}/recibo', [ReciboController::class, 'admin']);
     Route::post('pedidos/{pedido}/pagos', [PedidoController::class, 'registrarPago']);
     Route::delete('pedidos/{pedido}/pagos/{pago}', [PedidoController::class, 'anularPago']);
+    Route::patch('pedidos/{pedido}/garantia', [PedidoController::class, 'garantia']);
     Route::post('pedidos/{pedido}/comprobante/aprobar', [PedidoController::class, 'aprobarComprobante']);
     Route::post('pedidos/{pedido}/comprobante/rechazar', [PedidoController::class, 'rechazarComprobante']);
     Route::get('comprobantes-por-verificar', [PedidoController::class, 'porVerificar']);

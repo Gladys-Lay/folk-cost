@@ -10,6 +10,9 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class Vestimenta extends Model
 {
+    /** Días que un traje nuevo lleva la etiqueta «Novedad» en el catálogo. */
+    public const DIAS_NOVEDAD = 30;
+
     protected $table = 'vestimentas';
 
     /** Categorías del catálogo (Unisex se muestra como "Ambos"). */
@@ -20,7 +23,7 @@ class Vestimenta extends Model
     public const COMPLEJIDADES = ['baja', 'media', 'alta'];
 
     protected $fillable = [
-        'danza_id', 'tienda_id', 'nombre', 'tipo', 'descripcion', 'complejidad', 'costo_mano_obra', 'dias_confeccion',
+        'danza_id', 'nombre', 'tipo', 'descripcion', 'complejidad', 'costo_mano_obra', 'dias_confeccion',
         'precio_salida_1', 'precio_salida_2', 'precio_salida_3', 'recargo_tallas', 'oferta', 'oferta_hasta', 'imagen', 'destacado', 'activo',
     ];
 
@@ -72,10 +75,6 @@ class Vestimenta extends Model
         return (int) (($this->recargo_tallas ?? [])[$talla] ?? 0);
     }
 
-    public function tienda(): BelongsTo
-    {
-        return $this->belongsTo(Tienda::class);
-    }
 
     /** Tallas que corresponden a la categoría: infantiles para Niño, S-XL para el resto. */
     public function getTallasAttribute(): array

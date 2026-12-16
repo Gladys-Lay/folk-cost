@@ -119,6 +119,54 @@ class Cotizador
         ];
     }
 
+    /** Tonos del sistema por id: ['verde' => ['id','nombre','hex'], ...]. */
+    public static function tonos(): array
+    {
+        return array_column(config('folkcost.tonos'), null, 'id');
+    }
+
+    /** Tonos en que se consigue un material (null en la base = todos). */
+    public static function coloresDe(?array $colores): array
+    {
+        return $colores === null ? array_keys(self::tonos()) : array_values(array_intersect(array_keys(self::tonos()), $colores));
+    }
+
+    /**
+     * Diseño 2D: el tono de cada pieza con tela personalizable. Valida que el tono exista en la tela elegida.
+     * Una pieza sin tono enviado toma el primero disponible. Devuelve [{componente, material, tono, nombre, hex}].
+     *
+     * @param  array<string, string>  $colores  [pieza => id del tono]
+     */
+    public function diseno(array $lineas, array $colores): array
+    {
+        $piezas = [];
+        foreach ($lineas as $l) {
+            if ($l['personalizable'] && $l['categoria'] === 'Tela' && ! isset($piezas[$l['componente']])) {
+                $piezas[$l['componente']] = $l;
+            }
+        }
+        if ($extra = array_diff(array_keys($colores), array_keys($piezas))) {
+            throw ValidationException::withMessages(['colores' => 'La pieza "'.reset($extra).'" no se puede cambiar de color.']);
+        }
+        $tonos = self::tonos();
+        $materiales = Material::whereIn('id', array_column($piezas, 'material_id'))->get(['id', 'colores'])->keyBy('id');
+        $diseno = [];
+        foreach ($piezas as $pieza => $l) {
+            $posibles = self::coloresDe($materiales[$l['material_id']]->colores ?? null);
+            $tono = $colores[$pieza] ?? ($posibles[0] ?? null);
+            if ($tono === null) {
+                continue;   // tela de un solo diseño (ej. aguayo multicolor)
+            }
+            if (! in_array($tono, $posibles, true)) {
+                $nombre = $tonos[$tono]['nombre'] ?? $tono;
+                throw ValidationException::withMessages(['colores' => "La tela {$l['material']} de la pieza {$pieza} no viene en {$nombre}. Elige otro tono."]);
+            }
+            $diseno[] = ['componente' => $pieza, 'material' => $l['material'], 'tono' => $tono, 'nombre' => $tonos[$tono]['nombre'], 'hex' => $tonos[$tono]['hex']];
+        }
+
+        return $diseno;
+    }
+
     /** Materiales de la receta con las elecciones del cliente. Devuelve [líneas, costo de los materiales del modelo]. */
     private function lineas(Vestimenta $vestimenta, array $elecciones): array
     {

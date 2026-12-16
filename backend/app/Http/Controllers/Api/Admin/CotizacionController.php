@@ -21,12 +21,14 @@ class CotizacionController extends Controller
             'estado' => ['nullable', Rule::in(Cotizacion::ESTADOS)],
             'grupo' => ['nullable', Rule::in(['grande', 'pequeno'])],
             'q' => ['nullable', 'string', 'max:80'],
+            'adelanto' => ['nullable', Rule::in(['revision'])],
         ]);
         $this->servicio->marcarVencidas();
 
         $lista = Cotizacion::with(['cliente:id,name,email,telefono', 'vestimenta:id,nombre', 'pedido:id,cotizacion_id,codigo,estado'])
             ->when($request->estado, fn ($q, $e) => $q->where('estado', $e))
             ->when($request->grupo, fn ($q, $g) => $q->where('grupo', $g))
+            ->when($request->adelanto === 'revision', fn ($q) => $q->whereNotNull('adelanto_enviado_en')->whereNull('adelanto_en'))
             ->when($request->q, fn ($q, $t) => $q->where(fn ($w) => $w
                 ->whereRaw('lower(nombre_grupo) like ?', ['%'.mb_strtolower($t).'%'])
                 ->orWhereHas('cliente', fn ($c) => $c->whereRaw('lower(name) like ?', ['%'.mb_strtolower($t).'%']))))
@@ -35,7 +37,10 @@ class CotizacionController extends Controller
 
         $conteo = Cotizacion::selectRaw('estado, count(*) as total')->groupBy('estado')->pluck('total', 'estado');
 
-        return response()->json($lista->toArray() + ['por_estado' => $conteo]);
+        $porAceptar = Cotizacion::with(['cliente:id,name,telefono', 'vestimenta:id,nombre'])
+            ->whereNotNull('adelanto_enviado_en')->whereNull('adelanto_en')->orderBy('adelanto_enviado_en')->get();
+
+        return response()->json($lista->toArray() + ['por_estado' => $conteo, 'adelantos_por_aceptar' => $porAceptar]);
     }
 
     public function show(Cotizacion $cotizacion): JsonResponse
@@ -75,5 +80,28 @@ class CotizacionController extends Controller
 
         return response()->json(['message' => 'Cita marcada como «'.Cotizacion::ESTADOS_CITA[$datos['estado']].'».',
             'cotizacion' => $cotizacion->refresh()->load(['cliente:id,name,email,telefono', 'vestimenta.danza', 'pedido:id,cotizacion_id,codigo,estado'])]);
+    }
+
+    /** POST /admin/cotizaciones/{c}/adelanto/aceptar — el pago llegó: el pedido de confección pasa a Pedidos. */
+    public function aceptarAdelanto(Request $request, Cotizacion $cotizacion): JsonResponse
+    {
+        $cot = $this->servicio->aceptarAdelanto($cotizacion, $request->user());
+
+        return response()->json([
+            'message' => "Adelanto aceptado. El pedido {$cot->pedido?->codigo} ya está en Pedidos (confirmado) y se avisó al cliente.",
+            'cotizacion' => $cot->load(['cliente:id,name,email,telefono', 'vestimenta.danza', 'pedido:id,cotizacion_id,codigo,estado']),
+        ]);
+    }
+
+    /** POST /admin/cotizaciones/{c}/adelanto/rechazar {motivo} — no se pudo verificar el pago. */
+    public function rechazarAdelanto(Request $request, Cotizacion $cotizacion): JsonResponse
+    {
+        $datos = $request->validate(['motivo' => ['required', 'string', 'min:5', 'max:255']], [], ['motivo' => 'motivo del rechazo']);
+        $cot = $this->servicio->rechazarAdelanto($cotizacion->load('cliente'), $datos['motivo']);
+
+        return response()->json([
+            'message' => 'Adelanto rechazado. Se avisó al cliente para que suba otro comprobante.',
+            'cotizacion' => $cot->refresh()->load(['cliente:id,name,email,telefono', 'vestimenta.danza', 'pedido:id,cotizacion_id,codigo,estado']),
+        ]);
     }
 }

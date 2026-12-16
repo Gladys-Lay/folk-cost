@@ -7,9 +7,11 @@ import RevisarComprobante from "../../components/pedido/RevisarComprobante"
 import type { Pedido } from "../../lib/tipos"
 import { useCarga } from "../../lib/useCarga"
 import { limpiar, reglas, type Errores } from "../../lib/validar"
-import { Alerta, AreaTexto, Boton, Campo, Cargando, Dato, Encabezado, Entrada, EstadoPedido, ErrorCarga, Modal, Selector, Tarjeta, useAvisar } from "../../components/ui"
+import { Alerta, AreaTexto, Boton, Campo, Cargando, Dato, Encabezado, Entrada, EstadoPedido, ErrorCarga, Insignia, Modal, Selector, Tarjeta, useAvisar } from "../../components/ui"
 import Seguimiento from "../../components/pedido/Seguimiento"
 import { DesglosePedido } from "../../components/pedido/Resumen"
+import RegistrarRecojo from "../../components/pedido/RegistrarRecojo"
+import { CamposGarantia, cuerpoGarantia, DetalleGarantia, errorGarantia, garantiaDesde, garantiaPara, garantiaVacia, ReglaGarantia, type DatosGarantia } from "../../components/pedido/Garantia"
 
 const TEXTO_ACCION: Record<Estado, string> = {
   pendiente: "",
@@ -19,6 +21,19 @@ const TEXTO_ACCION: Record<Estado, string> = {
   entregado: "Entregar trajes",
   devuelto: "Registrar devolución",
   cancelado: "Cancelar pedido",
+}
+
+/* Opciones del desplegable «Corregir estado» (estado actual > estado correcto) */
+const OPCION_CORRECCION: Record<string, string> = {
+  "entregado>reservado": "No se entregó: vuelve a «Reservado»",
+  "devuelto>entregado": "Se entregó, pero todavía no lo devolvieron: «Entregado»",
+  "devuelto>reservado": "Ni se entregó ni se devolvió: vuelve a «Reservado»",
+  "entregado>listo": "No se entregó: vuelve a «Listo para entregar»",
+}
+const AYUDA_CORRECCION: Record<string, string> = {
+  reservado: "Las prendas vuelven a quedar reservadas, se borra el registro de entrega y se anula la garantía recibida.",
+  entregado: "Las prendas vuelven a estar con el grupo, se quita el recargo por atraso y la garantía vuelve a quedar en custodia del taller.",
+  listo: "La confección vuelve a quedar lista para entregar y se borra el registro de entrega.",
 }
 
 export default function PedidoDetalle() {
@@ -40,8 +55,13 @@ export default function PedidoDetalle() {
   const [recibio, setRecibio] = useState("")
   const [corregir, setCorregir] = useState(false)
   const [motivo, setMotivo] = useState("")
+  const [estadoCorrecto, setEstadoCorrecto] = useState("")
   const [entrega, setEntrega] = useState<{ entregado_en: string; recibido_por: string; motivo: string } | null>(null)
   const [errorEntrega, setErrorEntrega] = useState("")
+  const [garantia, setGarantia] = useState<DatosGarantia>(garantiaVacia)
+  const [editGarantia, setEditGarantia] = useState<DatosGarantia | null>(null)
+  const [recojo, setRecojo] = useState(false)
+  const [errorGarantiaEdit, setErrorGarantiaEdit] = useState("")
 
   if (cargando) return <Cargando />
   if (error || !p) return <ErrorCarga mensaje={error || "Pedido no encontrado."} reintentar={recargar} />
@@ -51,17 +71,36 @@ export default function PedidoDetalle() {
   // El servidor solo envía los cambios válidos para el tipo; la reserva se hace registrando el adelanto
   const transiciones = (p.transiciones ?? []).filter((t) => t !== "reservado")
 
+  const guardarGarantia = async () => {
+    if (!editGarantia) return
+    const err = errorGarantia(editGarantia, p.reglas_garantia)
+    if (err) return setErrorGarantiaEdit(err)
+    setGuardando(true)
+    try {
+      avisar((await api<{ message: string }>(`/admin/pedidos/${p.id}/garantia`, { method: "PATCH", body: { garantia: cuerpoGarantia(editGarantia) } })).message)
+      setEditGarantia(null)
+      recargar()
+    } catch (e) {
+      setErrorGarantiaEdit(mensajeDe(e))
+    } finally {
+      setGuardando(false)
+    }
+  }
+
   const confirmarCambio = async () => {
     if (!cambio) return
     if (cambio === "cancelado" && !comentario.trim()) return setErrorCambio("Indica el motivo de la cancelación.")
     if (cambio === "entregado" && !/^[\p{L}\s.'-]{3,120}$/u.test(recibio.trim())) return setErrorCambio("Escribe el nombre de quien recibe los trajes (solo letras).")
+    if (cambio === "entregado" && esAlquiler && errorGarantia(garantia, p.reglas_garantia)) return setErrorCambio(errorGarantia(garantia, p.reglas_garantia))
     setGuardando(true)
     setErrorCambio("")
     try {
-      const r = await api<{ message: string }>(`/admin/pedidos/${p.id}/estado`, { method: "PATCH", body: { estado: cambio, comentario: comentario || null, recibido_por: cambio === "entregado" ? recibio.trim() : null } })
+      const r = await api<{ message: string }>(`/admin/pedidos/${p.id}/estado`, { method: "PATCH", body: { estado: cambio, comentario: comentario || null, recibido_por: cambio === "entregado" ? recibio.trim() : null,
+        garantia: cambio === "entregado" && esAlquiler ? cuerpoGarantia(garantia) : undefined } })
       avisar(`${r.message} Se avisó al cliente por correo.`)
       setCambio(null)
       setComentario("")
+      setGarantia(garantiaVacia())
       recargar()
     } catch (e) {
       setErrorCambio(mensajeDe(e))
@@ -119,10 +158,11 @@ export default function PedidoDetalle() {
   const puedePagar = !["cancelado", "devuelto"].includes(p.estado) && p.saldo > 0
 
   const confirmarCorreccion = async () => {
+    if (!estadoCorrecto) return setErrorCambio("Elige cuál es el estado correcto del pedido.")
     if (motivo.trim().length < 5) return setErrorCambio("Explica por qué se corrige (mínimo 5 letras).")
     setGuardando(true)
     try {
-      avisar((await api<{ message: string }>(`/admin/pedidos/${p.id}/corregir`, { method: "PATCH", body: { motivo: motivo.trim() } })).message)
+      avisar((await api<{ message: string }>(`/admin/pedidos/${p.id}/corregir`, { method: "PATCH", body: { motivo: motivo.trim(), estado: estadoCorrecto } })).message)
       setCorregir(false)
       setMotivo("")
       recargar()
@@ -163,10 +203,10 @@ export default function PedidoDetalle() {
               variante={t === "cancelado" ? "secundario" : "primario"}
               disabled={t === "entregado" && p.saldo > 0}
               title={t === "entregado" && p.saldo > 0 ? `Primero registra el cobro del saldo (${bs(p.saldo)})` : undefined}
-              onClick={() => { setCambio(t); setErrorCambio("") }}
+              onClick={() => { setCambio(t); setErrorCambio(""); if (t === "entregado") setGarantia(garantiaPara(p.reglas_garantia)) }}
             >{TEXTO_ACCION[t]}</Boton>
           ))}
-          {p.correccion && <Boton variante="secundario" onClick={() => { setCorregir(true); setErrorCambio("") }}>Corregir estado</Boton>}
+          {p.correccion && <Boton variante="secundario" onClick={() => { setCorregir(true); setErrorCambio(""); setEstadoCorrecto(p.correccion ?? "") }}>Corregir estado</Boton>}
           <Link to={`/admin/pedidos/${p.id}/recibo`} className="inline-flex items-center rounded-lg px-3 py-2 text-sm font-medium text-gray-700 ring-1 ring-inset ring-gray-200 hover:bg-gray-50">Imprimir recibo</Link>
           {puedePagar && <Boton variante={esAdelanto ? "primario" : "secundario"} onClick={() => { setPagoAbierto(true); setErroresPago({}); if (esAdelanto) setPago({ ...pago, monto: String(minimo) }) }}>{esAdelanto ? "Registrar adelanto y reservar" : "Registrar cobro"}</Boton>}
         </>}
@@ -216,12 +256,27 @@ export default function PedidoDetalle() {
               <Dato etiqueta="Entregado">{p.entregado_en ? <>{fechaHora(p.entregado_en)}{p.recibido_por && <span className="block text-xs text-gray-500">Recibió: {p.recibido_por}</span>}
                 <button className="text-xs font-medium text-marca-600 hover:text-marca-700" onClick={() => { setErrorEntrega(""); setEntrega({ entregado_en: p.entregado_en!.slice(0, 16), recibido_por: p.recibido_por ?? "", motivo: "" }) }}>Editar registro</button></> : "—"}</Dato>
               <Dato etiqueta="Devuelto">{p.devuelto_en ? fechaHora(p.devuelto_en) : "—"}</Dato>
-              {p.tienda && <Dato etiqueta="Tienda afiliada">{p.tienda.nombre}<span className="block text-xs text-gray-500">Comisión {Math.round((p.comision_porcentaje ?? 0) * 100)} % = {bs(p.comision)}</span></Dato>}
               {(p.descuento ?? 0) > 0 && <Dato etiqueta="Oferta aplicada">−{bs(p.descuento)}</Dato>}
             </div>
             <DesglosePedido pedido={p} />
           </Tarjeta>
 
+
+          {esAlquiler && <Tarjeta titulo="Garantía" acciones={p.garantia && !p.garantia.devuelta
+            ? <button className="text-xs font-medium text-marca-600 hover:text-marca-700" onClick={() => { setErrorGarantiaEdit(""); setEditGarantia(garantiaDesde(p.garantia!)) }}>Corregir</button> : undefined}>
+            {p.garantia ? <DetalleGarantia garantia={p.garantia} admin />
+              : p.estado === "entregado" ? (
+                <div className="space-y-3 text-sm">
+                  <p className="rounded-lg bg-amber-50 px-3 py-2 text-amber-900 ring-1 ring-amber-200">Este alquiler se entregó <strong>sin anotar la garantía</strong>. Regístrala ahora con lo que dejó el cliente.</p>
+                  <Boton className="w-full" onClick={() => { setErrorGarantiaEdit(""); setEditGarantia(garantiaPara(p.reglas_garantia)) }}>Registrar garantía</Boton>
+                </div>
+              ) : p.estado === "reservado" ? (
+                <div className="space-y-3 text-sm">
+                  <p className="text-gray-600">Se registra cuando el cliente <strong>recoge los trajes</strong>: documento (solo el tipo), efectivo y objetos que deja.</p>
+                  <Boton className="w-full" onClick={() => setRecojo(true)}>Registrar recojo y garantía</Boton>
+                </div>
+              ) : <p className="text-sm text-gray-500">Se registra al <strong>entregar los trajes</strong>: documento (solo el tipo), efectivo y objetos que deja el cliente. Se devuelve al registrar la devolución.</p>}
+          </Tarjeta>}
 
           {!esAlquiler && <Tarjeta titulo="Materiales para la confección" sinPadding>
             <ul className="divide-y divide-gray-100 text-sm">
@@ -308,6 +363,7 @@ export default function PedidoDetalle() {
           {cambio === "listo" && !esAlquiler && ` Se registrarán ${p.cantidad} prendas nuevas (estreno) para este pedido.`}
           {cambio === "entregado" && " Las prendas quedarán como alquiladas."}
           {cambio === "devuelto" && " Las prendas vuelven al catálogo con una salida más."}
+          {cambio === "devuelto" && p.garantia && !p.garantia.devuelta && ` Devuelve al cliente su garantía (${p.garantia.documento}${p.garantia.monto_efectivo ? `, ${bs(p.garantia.monto_efectivo)}` : ""}${p.garantia.objetos_dejados ? `, ${p.garantia.objetos_dejados}` : ""}).`}
           {cambio === "cancelado" && " Las prendas apartadas vuelven a estar disponibles."}
           {cambio === "cancelado" && p.estado === "en_confeccion" && " Los materiales volverán al inventario."}
         </p>
@@ -316,17 +372,41 @@ export default function PedidoDetalle() {
             <Entrada value={recibio} maxLength={120} onChange={(e) => setRecibio(e.target.value)} placeholder={p.cliente?.name} />
           </Campo>
         )}
+        {cambio === "entregado" && esAlquiler && (
+          <div className="mt-4 rounded-xl border border-amber-200 bg-amber-50/60 p-4">
+            <p className="mb-3 text-sm font-semibold text-gray-900">Garantía que deja el cliente <span className="font-normal text-gray-500">(se le envía por correo como constancia)</span></p>
+            {p.reglas_garantia && <ReglaGarantia reglas={p.reglas_garantia} />}
+            <CamposGarantia valor={garantia} alCambiar={setGarantia} />
+          </div>
+        )}
         <Campo etiqueta={cambio === "cancelado" ? "Motivo (obligatorio)" : "Mensaje para el cliente (opcional)"} className="mt-4">
           <AreaTexto value={comentario} onChange={(e) => setComentario(e.target.value)} maxLength={255} />
         </Campo>
         {errorCambio && <div className="mt-3"><Alerta>{errorCambio}</Alerta></div>}
       </Modal>
 
+      <Modal abierto={editGarantia !== null} titulo={p.garantia ? "Corregir garantía" : "Registrar garantía"} alCerrar={() => setEditGarantia(null)} pie={<>
+        <Boton variante="secundario" onClick={() => setEditGarantia(null)}>Volver</Boton>
+        <Boton cargando={guardando} onClick={guardarGarantia}>Guardar</Boton>
+      </>}>
+        {editGarantia && p.reglas_garantia && <ReglaGarantia reglas={p.reglas_garantia} />}
+        {editGarantia && <CamposGarantia valor={editGarantia} alCambiar={setEditGarantia} />}
+        {errorGarantiaEdit && <div className="mt-3"><Alerta>{errorGarantiaEdit}</Alerta></div>}
+      </Modal>
+
       <Modal abierto={corregir} titulo="Corregir estado" alCerrar={() => setCorregir(false)} pie={<>
         <Boton variante="secundario" onClick={() => setCorregir(false)}>Volver</Boton>
         <Boton cargando={guardando} onClick={confirmarCorreccion}>Corregir</Boton>
       </>}>
-        <p className="text-sm text-gray-600">Se deshará <strong>{ESTADOS[p.estado].nombre}</strong> y el pedido volverá a <strong>{p.correccion ? ESTADOS[p.correccion].nombre : ""}</strong>. Úsalo solo si se registró por error. Queda anotado en el historial.</p>
+        <p className="text-sm text-gray-600">Ahora el pedido figura como <Insignia tono="gris">{ESTADOS[p.estado].nombre}</Insignia>. Úsalo solo si se registró por error: queda anotado en el historial y se avisa al cliente.</p>
+        <Campo etiqueta="¿Cuál es el estado correcto?" className="mt-4">
+          <Selector value={estadoCorrecto} onChange={(e) => setEstadoCorrecto(e.target.value)}>
+            {(p.correcciones ?? (p.correccion ? [p.correccion] : [])).map((e) => (
+              <option key={e} value={e}>{OPCION_CORRECCION[`${p.estado}>${e}`] ?? ESTADOS[e].nombre}</option>
+            ))}
+          </Selector>
+        </Campo>
+        {estadoCorrecto && <p className="mt-2 rounded-lg bg-lienzo px-3 py-2 text-xs text-gray-600">{AYUDA_CORRECCION[estadoCorrecto] ?? ""}</p>}
         <Campo etiqueta="Motivo (obligatorio)" className="mt-4"><AreaTexto value={motivo} maxLength={255} onChange={(e) => setMotivo(e.target.value)} placeholder="Ej. Se marcó entregado por error, el grupo recoge mañana." /></Campo>
         {errorCambio && <div className="mt-3"><Alerta>{errorCambio}</Alerta></div>}
       </Modal>
@@ -378,6 +458,7 @@ export default function PedidoDetalle() {
           </div>
         </form>
       </Modal>
+      <RegistrarRecojo pedido={recojo ? p : null} alCerrar={() => setRecojo(false)} alTerminar={() => { setRecojo(false); recargar() }} />
     </>
   )
 }

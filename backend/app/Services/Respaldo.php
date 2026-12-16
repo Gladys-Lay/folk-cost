@@ -19,9 +19,9 @@ class Respaldo
 {
     /** Tablas en orden de dependencia (primero las que no dependen de otras). */
     public const TABLAS = [
-        'users', 'codigos_verificacion', 'danzas', 'materiales', 'tiendas', 'danza_tienda', 'vestimentas', 'vestimenta_material',
-        'vestimenta_fotos', 'prendas', 'eventos', 'cotizaciones', 'pedidos', 'pedido_detalles', 'pedido_prendas', 'pedido_estados',
-        'pagos', 'movimientos_inventario', 'accesos', 'cambios_contrasena', 'configuraciones', 'consultas', 'carrusel', 'dispositivos_confianza',
+        'users', 'codigos_verificacion', 'danzas', 'materiales', 'vestimentas', 'vestimenta_material',
+        'vestimenta_fotos', 'prendas', 'eventos', 'cotizaciones', 'pedidos', 'enlaces_pago', 'pedido_detalles', 'pedido_prendas', 'pedido_estados',
+        'garantias', 'pagos', 'movimientos_inventario', 'accesos', 'cambios_contrasena', 'configuraciones', 'consultas', 'carrusel', 'dispositivos_confianza',
     ];
 
     private const CARPETA = 'respaldos';

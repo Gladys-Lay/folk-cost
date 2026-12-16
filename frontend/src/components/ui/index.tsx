@@ -129,10 +129,10 @@ export function AreaTexto({ error, className, ...p }: TextareaHTMLAttributes<HTM
 // ---------------------------------------------------------------- Contenedores
 export function Tarjeta({ titulo, acciones, children, className, sinPadding }: { titulo?: ReactNode; acciones?: ReactNode; children: ReactNode; className?: string; sinPadding?: boolean }) {
   return (
-    <section className={cx("rounded-xl border border-gray-200 bg-white shadow-sm", className)}>
+    <section className={cx("rounded-xl border border-gray-200 bg-white shadow-sm transition-shadow hover:shadow-md", className)}>
       {(titulo || acciones) && (
         <header className="flex flex-wrap items-center justify-between gap-2 border-b border-gray-100 px-5 py-3.5">
-          {titulo && <h2 className="text-sm font-semibold text-gray-900">{titulo}</h2>}
+          {titulo && <h2 className="flex items-center gap-2 text-sm font-semibold text-gray-900"><span aria-hidden="true" className="h-1.5 w-1.5 shrink-0 rotate-45 bg-marca-500" />{titulo}</h2>}
           {acciones}
         </header>
       )}
@@ -148,7 +148,8 @@ export function Encabezado({ titulo, descripcion, acciones, volver }: { titulo: 
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="text-2xl font-semibold tracking-tight text-noche-900">{titulo}</h1>
-          {descripcion && <p className="mt-1 text-sm text-gray-500">{descripcion}</p>}
+          <span aria-hidden="true" className="mt-1.5 block h-1 w-14 rounded-full bg-gradient-to-r from-marca-500 via-marca-400 to-transparent" />
+          {descripcion && <p className="mt-2 text-sm text-gray-500">{descripcion}</p>}
         </div>
         {acciones && <div className="no-imprimir flex flex-wrap gap-2">{acciones}</div>}
       </div>
@@ -213,7 +214,7 @@ export function Modal({ abierto, titulo, alCerrar, children, pie, ancho = "max-w
   if (!abierto) return null
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-label={titulo}>
-      <div className="absolute inset-0 bg-gray-900/40" onClick={alCerrar} />
+      <div className="absolute inset-0 bg-black/50" onClick={alCerrar} />
       <div className={cx("relative max-h-[90vh] w-full overflow-y-auto rounded-xl bg-white shadow-xl", ancho)}>
         <div className="flex items-center justify-between border-b border-gray-100 px-5 py-4">
           <h2 className="font-semibold text-gray-900">{titulo}</h2>
@@ -264,7 +265,7 @@ export function AvisosProvider({ children }: { children: ReactNode }) {
       {children}
       <div className="no-imprimir fixed bottom-4 right-4 z-[60] flex w-80 flex-col gap-2" aria-live="polite">
         {avisos.map((a) => (
-          <div key={a.id} className={cx("rounded-lg px-4 py-3 text-sm text-white shadow-lg", a.tipo === "exito" ? "bg-gray-900" : "bg-red-600")}>{a.texto}</div>
+          <div key={a.id} className={cx("rounded-lg px-4 py-3 text-sm text-white shadow-lg", a.tipo === "exito" ? "bg-noche-800 ring-1 ring-marca-500/50" : "bg-red-600")}>{a.texto}</div>
         ))}
       </div>
     </AvisoCtx.Provider>

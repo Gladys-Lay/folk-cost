@@ -7,6 +7,7 @@ import { Alerta, Boton, Campo, Modal, Selector, Tarjeta, useAvisar } from "../ui
 import ModalOtp from "../ui/ModalOtp"
 import ImagenPrivada from "../ui/ImagenPrivada"
 import TarjetaQr from "./TarjetaQr"
+import { textosGarantia, useNegocio } from "../../lib/negocio"
 
 /*
   Reserva del cliente:
@@ -17,6 +18,9 @@ import TarjetaQr from "./TarjetaQr"
 */
 export default function PagoReserva({ pedido: p, recargar }: { pedido: Pedido; recargar: () => void }) {
   const avisar = useAvisar()
+  const { negocio } = useNegocio()
+  const g = textosGarantia(negocio)
+  const garantiaTexto = p.cantidad >= g.desde ? `Grupo grande: el encargado deja ${g.grande}.` : `Deja ${g.pequeno}.`
   const [otp, setOtp] = useState(false)
   const [pago, setPago] = useState<DatosPago | null>(p.pago ?? null)
   const [archivo, setArchivo] = useState<File | null>(null)
@@ -145,7 +149,7 @@ export default function PagoReserva({ pedido: p, recargar }: { pedido: Pedido; r
               <p className="text-xs text-gray-600">Tu comprobante del pago por QR{p.comprobante_estado === "aprobado" ? " · verificado por el taller" : ""}.</p>
             </div>
           )}
-          {p.tipo === "alquiler" && <p className="text-xs text-gray-600">Al recoger deja como garantía tu <strong>carnet de identidad físico</strong> y una <strong>factura de agua, luz o gas</strong>.</p>}
+          {p.tipo === "alquiler" && <p className="text-xs text-gray-600"><strong>Garantía al recoger:</strong> {garantiaTexto}</p>}
           {p.cita_en ? (
             <p className="rounded-lg border border-green-200 bg-white px-3 py-2 text-sm text-green-800"><strong>¡Tu cita está reservada!</strong> Gracias por usar Folk Cost.</p>
           ) : (
@@ -216,7 +220,7 @@ export default function PagoReserva({ pedido: p, recargar }: { pedido: Pedido; r
         <div className="space-y-2 text-sm text-gray-700">
           <p>Vas a enviar el comprobante del pago de <strong>{bs(pago?.monto_a_pagar ?? adelanto)}</strong> por QR para <strong>{p.codigo}</strong>.</p>
           <p>Pasarás por la tienda {p.cita_en ? <strong>{fechaHora(p.cita_en)}</strong> : <>el <strong>{fecha(p.fecha_entrega)}</strong> a las <strong>{hora}</strong></>}.</p>
-          {p.tipo === "alquiler" && <p className="text-xs">Recuerda: al recoger dejas tu carnet de identidad físico y una factura de agua, luz o gas.</p>}
+          {p.tipo === "alquiler" && <p className="text-xs"><strong>Garantía al recoger:</strong> {garantiaTexto}</p>}
           {vista && <img src={vista} alt="Comprobante" className="h-24 rounded-lg object-cover" />}
           <p className="text-xs text-gray-500">El taller verificará tu comprobante. Al aprobarlo, te llega tu recibo por correo.</p>
         </div>

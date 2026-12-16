@@ -7,6 +7,26 @@ return [
     // Dirección pública del backend para el enlace del QR de pago (/pago/...). Si corre tunel-qr.ps1, se usa la URL del túnel.
     'url_publica' => env('URL_PUBLICA', env('APP_URL', 'http://localhost:8000')),
 
+    // Tonos para diseñar la confección (el taller marca en cada tela cuáles consigue)
+    'tonos' => [
+        ['id' => 'verde', 'nombre' => 'Verde esmeralda', 'hex' => '#1f7a4d'],
+        ['id' => 'oliva', 'nombre' => 'Verde oliva', 'hex' => '#5f6b24'],
+        ['id' => 'guindo', 'nombre' => 'Guindo', 'hex' => '#7a1f2b'],
+        ['id' => 'rojo', 'nombre' => 'Rojo carmesí', 'hex' => '#b3202c'],
+        ['id' => 'azul', 'nombre' => 'Azul rey', 'hex' => '#1f4fa3'],
+        ['id' => 'morado', 'nombre' => 'Morado', 'hex' => '#5b2a86'],
+        ['id' => 'negro', 'nombre' => 'Negro', 'hex' => '#1d1a18'],
+        ['id' => 'perla', 'nombre' => 'Blanco perla', 'hex' => '#efe8d8'],
+    ],
+
+    // En Docker: dirección interna del contenedor del túnel (cloudflared). De ahí se lee la URL pública del QR.
+    'tunel_metricas' => env('TUNEL_METRICAS'),
+
+    // Banco simulado (proyecto académico): si está en true, la página del QR tiene el botón «Cancelar» que registra
+    // el pago sin mover dinero real. En un uso real se pone BANCO_DEMO=false: el cliente paga desde la app de su banco,
+    // sube la foto del comprobante y el administrador lo verifica.
+    'banco_demo' => (bool) env('BANCO_DEMO', true),
+
     // Secreto compartido con el banco (simulado) para firmar los avisos del webhook. Vacío = se deriva de APP_KEY.
     'webhook_secreto' => env('WEBHOOK_BANCO_SECRETO'),
 
@@ -20,6 +40,8 @@ return [
 
     // Porcentaje del total que se paga para reservar (0.30 = 30 %). Se redondea al boliviano entero.
     'porcentaje_reserva' => (float) env('PORCENTAJE_RESERVA', 0.30),
+    // Adelanto para empezar una confección (el taller lo acepta al revisar el comprobante)
+    'porcentaje_adelanto_confeccion' => (float) env('PORCENTAJE_ADELANTO_CONFECCION', 0.10),
 
     // Recargo si el grupo devuelve los trajes después de la fecha acordada (0.10 = 10 % del total)
     'porcentaje_atraso' => (float) env('PORCENTAJE_ATRASO', 0.10),
@@ -55,6 +77,12 @@ return [
         'Carnet de identidad físico (original)',
         'Una factura de agua, luz o gas de su domicilio',
     ],
+    // Grupos grandes: lo deja el encargado del grupo, más efectivo por prenda (0 = sin efectivo)
+    'requisitos_alquiler_grande' => [
+        'Carnet de identidad físico del encargado del grupo',
+        'Una factura de agua, luz o gas del encargado',
+    ],
+    'garantia_efectivo_prenda' => 10,
 
     'respaldos_guardar' => (int) env('RESPALDOS_GUARDAR', 10),
 

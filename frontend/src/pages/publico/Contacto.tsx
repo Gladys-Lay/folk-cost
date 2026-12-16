@@ -49,7 +49,7 @@ export default function Contacto() {
     <div className="mx-auto max-w-7xl px-4 py-12 sm:px-6">
       <p className="text-sm font-semibold uppercase tracking-[0.18em] text-marca-600">Contacto</p>
       <h1 className="mt-1 text-4xl font-bold text-noche-900">Hablemos de tu próxima entrada</h1>
-      <p className="mt-2 max-w-2xl text-gray-600">Escríbenos por WhatsApp, visítanos en el taller o envíanos tu consulta y te respondemos pronto.</p>
+      <p className="mt-2 max-w-2xl text-gray-600">Escríbenos por WhatsApp, visítanos en la zona Los Andes o envíanos tu consulta y te respondemos pronto.</p>
 
       <div className="mt-10 grid gap-8 lg:grid-cols-5">
         <div className="space-y-4 lg:col-span-2">

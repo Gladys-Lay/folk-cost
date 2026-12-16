@@ -105,49 +105,36 @@ class MisCotizacionesController extends Controller
     }
 
     /**
-     * POST /mis-pedidos/cotizaciones/{c}/adelanto (comprobante, confirmo) — el cliente paga el adelanto por QR.
-     * Si la cotización estaba enviada, pagar el adelanto la acepta y crea el pedido de confección;
-     * el cobro queda registrado en ese pedido y recién entonces se puede ver el recibo del adelanto.
+     * POST /mis-pedidos/cotizaciones/{c}/adelanto (comprobante, confirmo) — el cliente paga el adelanto (10 %) por QR
+     * y sube la foto del comprobante. NO se registra el cobro todavía: el adelanto queda EN REVISIÓN hasta que
+     * el administrador lo acepta; recién ahí la cotización se acepta y el pedido pasa a Pedidos.
      */
     public function adelanto(Request $request, Cotizacion $cotizacion): JsonResponse
     {
         abort_unless($cotizacion->user_id === $request->user()->id, 404);
         $this->servicio->marcarVencidas();
         $cotizacion->refresh();
-        abort_if($cotizacion->adelanto_en, 422, 'Ya pagaste el adelanto de esta cotización.');
+        abort_if($cotizacion->adelanto_en, 422, 'El adelanto de esta cotización ya fue aceptado.');
+        abort_if((bool) $cotizacion->adelanto_enviado_en, 422, 'Tu adelanto ya está en revisión. El taller te avisará por correo.');
         abort_unless(in_array($cotizacion->estado, ['enviada', 'aceptada'], true), 422, $cotizacion->estado === 'solicitada'
             ? 'El adelanto se habilita cuando el taller te envíe el precio final.'
             : 'Esta cotización ya no está vigente.');
         $request->validate([
             'comprobante' => ['required', 'image', 'mimes:jpeg,png,webp', 'max:4096'],
             'confirmo' => ['accepted'],
-        ], ['comprobante.max' => 'La foto no debe pesar más de 4 MB.', 'confirmo.accepted' => 'Confirma que estás seguro de pagar el adelanto.'],
+        ], ['comprobante.max' => 'La foto no debe pesar más de 4 MB.', 'confirmo.accepted' => 'Confirma que estás seguro de enviar el adelanto.'],
             ['comprobante' => 'foto del comprobante']);
 
         $ruta = $request->file('comprobante')->store('comprobantes', 'local');
         try {
-            if ($cotizacion->estado === 'enviada') {
-                $cotizacion = $this->servicio->responder($cotizacion, $request->user(), true);
-            }
-            $pedido = $cotizacion->pedido()->firstOrFail();
-            abort_if($pedido->estado !== 'pendiente', 422, 'Tu pedido de confección ya tiene adelanto registrado.');
-            $monto = $pedido->adelanto_requerido;
-
-            DB::transaction(function () use ($cotizacion, $pedido, $request, $ruta, $monto) {
-                $this->pedidos->registrarPago($pedido, $request->user(), [
-                    'tipo' => 'adelanto', 'metodo' => 'qr', 'monto' => $monto, 'fecha_pago' => now()->toDateString(),
-                    'referencia' => "Pago QR de la cotización {$cotizacion->codigo}",
-                ]);
-                $pedido->update(['comprobante' => $ruta, 'comprobante_en' => now()]);
-                $cotizacion->update(['adelanto_monto' => $monto, 'adelanto_en' => now(), 'adelanto_comprobante' => $ruta]);
-            });
+            $this->servicio->enviarAdelanto($cotizacion, $ruta);
         } catch (\Throwable $e) {
             Storage::disk('local')->delete($ruta);
             throw $e;
         }
 
         return response()->json([
-            'message' => 'Adelanto registrado. Ya puedes ver e imprimir tu recibo.',
+            'message' => 'Comprobante enviado. El taller revisará tu adelanto y te avisará por correo cuando lo acepte.',
             'cotizacion' => $this->cargar($cotizacion),
         ]);
     }
@@ -165,7 +152,7 @@ class MisCotizacionesController extends Controller
     public function qrPago(Request $request, Cotizacion $cotizacion): JsonResponse
     {
         abort_unless($cotizacion->user_id === $request->user()->id, 404);
-        abort_unless(in_array($cotizacion->estado, ['enviada', 'aceptada'], true) && ! $cotizacion->adelanto_en, 422, 'No hay un adelanto por pagar.');
+        abort_unless(in_array($cotizacion->estado, ['enviada', 'aceptada'], true) && ! $cotizacion->adelanto_en && ! $cotizacion->adelanto_enviado_en, 422, 'No hay un adelanto por pagar.');
 
         return response()->json(Recibos::qrPago($cotizacion->adelanto_requerido, 'Adelanto '.$cotizacion->codigo, $cotizacion->codigo));
     }

@@ -19,11 +19,11 @@ class CitaRecojo extends Notification
 
     public function toMail(object $notifiable): MailMessage
     {
-        $p = $this->pedido->loadMissing(['vestimenta', 'tienda', 'cliente']);
+        $p = $this->pedido->loadMissing(['vestimenta', 'cliente']);
         $n = Configuracion::todos();
         $zona = config('folkcost.zona_horaria');
         $cita = $p->cita_en->copy()->timezone($zona);
-        $lugar = $p->tienda ? "{$p->tienda->nombre}: {$p->tienda->direccion}" : "{$n['nombre_negocio']}: {$n['direccion']}, {$n['ciudad']}";
+        $lugar = "{$n['nombre_negocio']}: {$n['direccion']}, {$n['ciudad']}";
         $accion = $p->esAlquiler() ? 'recoger tus trajes' : 'recoger tu confección';
 
         if ($this->paraTaller) {
@@ -45,7 +45,7 @@ class CitaRecojo extends Notification
             ->line("**Traje:** {$p->vestimenta->nombre} · {$p->cantidad} prenda(s)")
             ->line('**Saldo a pagar al recoger:** Bs '.number_format($p->saldo, 0, ',', '.'))
             ->line($p->esAlquiler()
-                ? '**Para recoger debes dejar como garantía:** '.implode(' y ', array_map('mb_strtolower', config('folkcost.requisitos_alquiler'))).'. Te los devolvemos cuando devuelvas los trajes.'
+                ? '**Para recoger debes dejar como garantía:** '.implode(' y ', array_map('mb_strtolower', \App\Support\ReglasGarantia::requisitos((int) $p->cantidad))).'. Te los devolvemos cuando devuelvas los trajes.'
                 : 'Trae tu carnet de identidad.')
             ->line('Si no puedes venir, escríbenos por WhatsApp al '.preg_replace('/^591/', '', $n['whatsapp']).'.')
             ->action('Ver mi pedido', rtrim(config('folkcost.frontend_url'), '/')."/mis-pedidos/{$p->id}")

@@ -34,7 +34,8 @@ export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), "")
   return {
     plugins: [react(), tailwindcss(), politicaSeguridad(env.VITE_API_URL || "http://localhost:8000/api")],
-    server: { port: 5173 },
+    // En Docker (Windows) los cambios de archivos se detectan revisando cada 0,3 s
+    server: { port: 5173, watch: process.env.VITE_EN_DOCKER === "true" ? { usePolling: true, interval: 300 } : undefined },
     build: { sourcemap: false },
     esbuild: mode === "production" ? { drop: ["console", "debugger"], legalComments: "none" } : {},
   }

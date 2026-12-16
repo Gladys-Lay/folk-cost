@@ -24,6 +24,7 @@ class CarruselController extends Controller
         $datos = $this->datos($request, true);
         $datos['imagen'] = $request->file('imagen')->store('carrusel', 'public');
         $datos['orden'] ??= (int) Diapositiva::max('orden') + 1;
+        $datos['actualizado_por'] = $request->user()->id;
 
         return response()->json(['message' => 'Imagen agregada al carrusel.', 'diapositiva' => Diapositiva::create($datos)], 201);
     }
@@ -37,7 +38,7 @@ class CarruselController extends Controller
         } else {
             unset($datos['imagen']);
         }
-        $diapositiva->update($datos);
+        $diapositiva->update($datos + ['actualizado_por' => $request->user()->id]);
 
         return response()->json(['message' => 'Carrusel actualizado.', 'diapositiva' => $diapositiva->fresh()]);
     }

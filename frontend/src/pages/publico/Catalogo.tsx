@@ -1,21 +1,22 @@
+import { useEffect, useState } from "react"
 import { Link, useSearchParams } from "react-router-dom"
 import { api } from "../../lib/api"
 import { bs, CATEGORIA, num } from "../../lib/formato"
 import type { Danza, Vestimenta } from "../../lib/tipos"
 import { useCarga } from "../../lib/useCarga"
-import { Cargando, ErrorCarga, FotoVestimenta, Insignia, Selector, Vacio } from "../../components/ui"
+import { Cargando, Entrada, ErrorCarga, FotoVestimenta, Insignia, Selector, Vacio } from "../../components/ui"
 
 /*
   Catálogo de alquiler: solo trajes con prendas disponibles. Cuando todas las prendas de un traje
   están reservadas, desaparece y vuelve al devolverlas (con su nueva salida).
-  Categorías: Todo, Mujer, Hombre y Niños. Sin buscador: filtros por danza y precio.
+  Categorías: Todo, Mujer, Hombre y Niños. Buscador por nombre del traje o de la danza, y filtros por danza y precio.
 */
 const PESTANAS = [["", "Todo"], ["Mujer", "Mujer"], ["Hombre", "Hombre"], ["Niño", "Niños"]]
 const PILDORA = ["bg-marca-500/15 text-marca-700", "bg-sky-500/10 text-sky-800", "bg-emerald-500/10 text-emerald-800"]
 
 export default function Catalogo() {
   const [params, setParams] = useSearchParams()
-  const filtros = { tipo: params.get("tipo") ?? "", danza_id: params.get("danza") ?? "", ofertas: params.get("ofertas") ?? "", orden: params.get("orden") ?? "nombre" }
+  const filtros = { tipo: params.get("tipo") ?? "", danza_id: params.get("danza") ?? "", ofertas: params.get("ofertas") ?? "", orden: params.get("orden") ?? "nombre", q: params.get("q") ?? "" }
   const ninos = filtros.tipo === "Niño"
 
   const { datos: danzas } = useCarga(() => api<Danza[]>("/catalogo/danzas"))
@@ -30,6 +31,13 @@ export default function Catalogo() {
     else nuevo.delete(clave)
     setParams(nuevo, { replace: true })
   }
+
+  // El buscador espera a que el cliente deje de escribir para no consultar en cada letra
+  const [texto, setTexto] = useState(filtros.q)
+  useEffect(() => {
+    const t = setTimeout(() => { if (texto.trim() !== filtros.q) cambiar("q", texto.trim()) }, 350)
+    return () => clearTimeout(t)
+  }, [texto]) // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
     <div className="mx-auto max-w-7xl px-4 py-10 sm:px-6">
@@ -55,7 +63,8 @@ export default function Catalogo() {
         </button>
       </div>
 
-      <div className="mt-4 grid gap-3 rounded-2xl border border-gray-200 bg-white p-4 sm:grid-cols-2">
+      <div className="mt-4 grid gap-3 rounded-2xl border border-gray-200 bg-white p-4 sm:grid-cols-2 lg:grid-cols-[2fr_1fr_1fr]">
+        <Entrada type="search" aria-label="Buscar traje" placeholder="Buscar traje: caporal, morenada..." maxLength={60} value={texto} onChange={(e) => setTexto(e.target.value)} className="sm:col-span-2 lg:col-span-1" />
         <Selector aria-label="Danza" value={filtros.danza_id} onChange={(e) => cambiar("danza", e.target.value)}>
           <option value="">Todas las danzas</option>
           {danzas?.map((d) => <option key={d.id} value={d.id}>{d.nombre}</option>)}
@@ -69,7 +78,7 @@ export default function Catalogo() {
       </div>
 
       {error ? <ErrorCarga mensaje={error} reintentar={recargar} /> : cargando || !datos ? <Cargando /> : datos.length === 0 ? (
-        <div className="mt-8"><Vacio titulo="No hay trajes disponibles con esos filtros" descripcion="Puede que estén todos reservados: vuelven al catálogo cuando los devuelven. También puedes pedir su confección." /></div>
+        <div className="mt-8"><Vacio titulo={filtros.q ? `No encontramos «${filtros.q}»` : "No hay trajes disponibles con esos filtros"} descripcion="Puede que estén todos reservados: vuelven al catálogo cuando los devuelven. También puedes pedir su confección." /></div>
       ) : (
         <div className="mt-8 grid gap-6 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
           {datos.map((v) => (

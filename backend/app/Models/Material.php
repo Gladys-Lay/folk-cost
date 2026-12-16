@@ -14,7 +14,19 @@ class Material extends Model
     public const CATEGORIAS = ['Tela', 'Decoración', 'Pedrería', 'Bordado', 'Accesorio'];
     public const UNIDADES = ['metro', 'unidad', 'par', 'docena', 'carrete', 'bolsa'];
 
-    protected $fillable = ['nombre', 'categoria', 'unidad', 'precio_unitario', 'stock', 'stock_minimo', 'activo'];
+    /** Tonos de las telas del catálogo inicial (las demás: todos). Ids de config('folkcost.tonos'). */
+    public const COLORES_INICIALES = [
+        'Terciopelo alemán' => ['verde', 'guindo', 'rojo', 'azul', 'morado', 'negro'],
+        'Terciopelo nacional' => ['guindo', 'rojo', 'azul', 'negro'],
+        'Brocado importado' => ['guindo', 'morado', 'negro', 'perla'],
+        'Pana' => ['verde', 'oliva', 'guindo', 'negro'],
+        'Raso' => ['verde', 'rojo', 'azul', 'perla', 'negro'],
+        'Encaje francés' => ['perla', 'negro'],
+        'Encaje sintético' => ['perla', 'negro', 'rojo'],
+        'Tejido de aguayo' => [],
+    ];
+
+    protected $fillable = ['nombre', 'categoria', 'unidad', 'precio_unitario', 'stock', 'stock_minimo', 'colores', 'activo'];
 
     protected $appends = ['stock_bajo'];
 
@@ -22,6 +34,7 @@ class Material extends Model
     {
         return [
             'precio_unitario' => 'float',
+            'colores' => 'array',
             'stock' => 'float',
             'stock_minimo' => 'float',
             'activo' => 'boolean',

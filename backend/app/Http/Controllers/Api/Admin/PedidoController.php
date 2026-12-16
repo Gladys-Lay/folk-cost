@@ -6,11 +6,14 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\PagoRequest;
 use App\Models\Pago;
 use App\Models\Pedido;
+use App\Models\Garantia;
+use App\Support\ReglasGarantia;
 use App\Services\PedidoService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 
 class PedidoController extends Controller
 {
@@ -26,13 +29,11 @@ class PedidoController extends Controller
             'hasta' => ['nullable', 'date', 'after_or_equal:desde'],
             'q' => ['nullable', 'string', 'max:80'],
             'con_saldo' => ['nullable', 'boolean'],
-            'tienda_id' => ['nullable', 'string', 'max:10'],
             'comprobante' => ['nullable', 'boolean'],
         ]);
 
-        $pedidos = Pedido::with(['vestimenta:id,nombre,tipo', 'cliente:id,name,email,telefono', 'tienda:id,nombre'])
+        $pedidos = Pedido::with(['vestimenta:id,nombre,tipo', 'cliente:id,name,email,telefono', 'garantia', 'eventoRelacionado'])
             ->withSum('pagos', 'monto')
-            ->when($request->tienda_id, fn ($q, $t) => $t === 'propio' ? $q->whereNull('tienda_id') : $q->where('tienda_id', (int) $t))
             ->when($request->boolean('comprobante'), fn ($q) => $q->where('estado', 'pendiente')->whereNotNull('comprobante_en'))
             ->when($request->tipo, fn ($q, $t) => $q->where('tipo', $t))
             ->when($request->grupo, fn ($q, $g) => $q->where('grupo', $g))
@@ -42,28 +43,40 @@ class PedidoController extends Controller
             ->when($request->desde, fn ($q, $d) => $q->whereDate('fecha_entrega', '>=', $d))
             ->when($request->hasta, fn ($q, $h) => $q->whereDate('fecha_entrega', '<=', $h))
             ->when($request->q, fn ($q, $t) => $q->where(fn ($w) => $w
-                ->whereRaw('lower(evento) like ?', ['%'.mb_strtolower($t).'%'])
+                ->whereRaw('lower(otro_evento) like ?', ['%'.mb_strtolower($t).'%'])
+                ->orWhereHas('eventoRelacionado', fn ($e) => $e->whereRaw('lower(nombre) like ?', ['%'.mb_strtolower($t).'%']))
                 ->orWhereRaw('lower(nombre_grupo) like ?', ['%'.mb_strtolower($t).'%'])
                 ->orWhereHas('cliente', fn ($c) => $c->whereRaw('lower(name) like ?', ['%'.mb_strtolower($t).'%']))))
             ->orderBy('fecha_entrega')->orderBy('id')
             ->paginate($request->integer('por_pagina', 15));
+        // Regla de garantía de cada alquiler: para registrar el recojo desde la misma lista
+        $pedidos->getCollection()->each(fn (Pedido $p) => $p->setAttribute('reglas_garantia', $p->esAlquiler() ? \App\Support\ReglasGarantia::de($p) : null));
 
         $conteo = Pedido::enCurso()->selectRaw('grupo, count(*) as total')
             ->when($request->tipo, fn ($q, $t) => $q->where('tipo', $t))->groupBy('grupo')->pluck('total', 'grupo');
 
-        return response()->json($pedidos->toArray() + ['activos_por_grupo' => ['grande' => (int) ($conteo['grande'] ?? 0), 'pequeno' => (int) ($conteo['pequeno'] ?? 0)]]);
+        $porTipo = Pedido::enCurso()->selectRaw('tipo, count(*) as total')
+            ->when($request->grupo, fn ($q, $g) => $q->where('grupo', $g))->groupBy('tipo')->pluck('total', 'tipo');
+
+        return response()->json($pedidos->toArray() + [
+            'activos_por_grupo' => ['grande' => (int) ($conteo['grande'] ?? 0), 'pequeno' => (int) ($conteo['pequeno'] ?? 0)],
+            'activos_por_tipo' => ['alquiler' => (int) ($porTipo['alquiler'] ?? 0), 'confeccion' => (int) ($porTipo['confeccion'] ?? 0)],
+        ]);
     }
 
     public function show(Pedido $pedido): JsonResponse
     {
         return response()->json($pedido->load([
-            'vestimenta.danza', 'cliente:id,name,email,telefono', 'cotizacion:id,codigo', 'tienda:id,nombre,telefono,comision', 'detalles.material:id,nombre,unidad,stock',
+            'vestimenta.danza', 'cliente:id,name,email,telefono', 'cotizacion:id,codigo', 'eventoRelacionado', 'detalles.material:id,nombre,unidad,stock',
             'historial.usuario:id,name', 'pagos.registradoPor:id,name', 'prendas:id,codigo,talla,salidas,estado',
+            'garantia.quienRegistro:id,name', 'garantia.quienDevolvio:id,name',
         ])->toArray() + [
             'transiciones' => Pedido::TRANSICIONES[$pedido->tipo][$pedido->estado] ?? [],
             'adelanto_minimo' => $pedido->adelanto_requerido,
-            'porcentaje_reserva' => (float) config('folkcost.porcentaje_reserva'),
+            'porcentaje_reserva' => $pedido->porcentajeAdelanto(),
             'correccion' => Pedido::CORRECCIONES[$pedido->tipo][$pedido->estado] ?? null,
+            'correcciones' => Pedido::correccionesPosibles($pedido->tipo, $pedido->estado),
+            'reglas_garantia' => $pedido->esAlquiler() ? ReglasGarantia::de($pedido) : null,
         ]);
     }
 
@@ -73,20 +86,96 @@ class PedidoController extends Controller
             'estado' => ['required', Rule::in(Pedido::ESTADOS)],
             'comentario' => ['nullable', 'string', 'max:255', Rule::requiredIf($request->input('estado') === 'cancelado')],
             'recibido_por' => ['nullable', 'string', 'max:120', 'regex:/^[\pL\s\.\'-]+$/u'],
-        ], ['comentario.required' => 'Indica el motivo de la cancelación.', 'recibido_por.regex' => 'El nombre de quien recibe solo puede tener letras.']);
+        ] + self::reglasGarantia($request->input('estado') === 'entregado' && $pedido->esAlquiler()),
+            ['comentario.required' => 'Indica el motivo de la cancelación.', 'recibido_por.regex' => 'El nombre de quien recibe solo puede tener letras.'] + self::MENSAJES_GARANTIA);
 
-        $this->servicio->cambiarEstado($pedido, $datos['estado'], $request->user(), $datos['comentario'] ?? null, $datos['recibido_por'] ?? null);
+        if (! empty($datos['garantia'])) {
+            self::algoDejado($datos['garantia'], $pedido);
+        }
+        $this->servicio->cambiarEstado($pedido, $datos['estado'], $request->user(), $datos['comentario'] ?? null, $datos['recibido_por'] ?? null, $datos['garantia'] ?? null);
 
-        return response()->json(['message' => 'Estado actualizado a "'.Pedido::NOMBRES_ESTADO[$datos['estado']].'".']);
+        return response()->json(['message' => 'Estado actualizado a "'.Pedido::NOMBRES_ESTADO[$datos['estado']].'". Se avisó al cliente por correo.']);
+    }
+
+    private const MENSAJES_GARANTIA = [
+        'garantia.required' => 'Registra la garantía que deja el cliente antes de entregar los trajes.',
+        'garantia.tipo_documento.required' => 'Elige qué documento deja el cliente (o "Ningún documento").',
+        'garantia.tipo_documento.in' => 'Elige un tipo de documento de la lista.',
+        'garantia.monto_efectivo.integer' => 'El efectivo de la garantía va en bolivianos enteros.',
+        'garantia.monto_efectivo.min' => 'El efectivo no puede ser negativo.',
+    ];
+
+    /** Reglas de la garantía (solo el tipo de documento: nunca su número ni sus datos). */
+    private static function reglasGarantia(bool $obligatoria): array
+    {
+        return [
+            'garantia' => [$obligatoria ? 'required' : 'nullable', 'array'],
+            'garantia.tipo_documento' => ['required_with:garantia', Rule::in(array_keys(Garantia::DOCUMENTOS))],
+            'garantia.objetos_dejados' => ['nullable', 'string', 'max:255'],
+            'garantia.monto_efectivo' => ['nullable', 'integer', 'min:0', 'max:100000'],
+            'garantia.observaciones' => ['nullable', 'string', 'max:255'],
+        ];
+    }
+
+    /** Valida la garantía según el tamaño del grupo (pequeño: documento; grande: carnet del encargado + efectivo por prenda). */
+    private static function algoDejado(array $g, Pedido $pedido): void
+    {
+        if ($error = ReglasGarantia::error($pedido, $g)) {
+            throw ValidationException::withMessages(['garantia.tipo_documento' => $error]);
+        }
+    }
+
+    /** PATCH /admin/pedidos/{id}/garantia — corrige los datos de la garantía registrada. */
+    public function garantia(Request $request, Pedido $pedido): JsonResponse
+    {
+        $g = $pedido->garantia;
+        abort_unless($pedido->esAlquiler(), 422, 'Solo los alquileres llevan garantía.');
+        abort_if(! $g && $pedido->estado !== 'entregado', 422, 'La garantía se registra al entregar los trajes (botón «Registrar recojo»).');
+        abort_if($g?->devuelta_en, 422, 'La garantía ya fue devuelta al cliente.');
+        $datos = $request->validate(self::reglasGarantia(true), self::MENSAJES_GARANTIA)['garantia'];
+        self::algoDejado($datos, $pedido);
+        if (! $g) {
+            // Alquiler entregado sin garantía anotada (p. ej. antes de existir el módulo): se registra ahora
+            $g = $pedido->garantia()->create([
+                'tipo_documento' => $datos['tipo_documento'],
+                'objetos_dejados' => trim((string) ($datos['objetos_dejados'] ?? '')) ?: null,
+                'monto_efectivo' => (int) ($datos['monto_efectivo'] ?? 0),
+                'observaciones' => trim((string) ($datos['observaciones'] ?? '')) ?: null,
+                'registrada_en' => now(), 'registrada_por' => $request->user()->id,
+            ]);
+            $pedido->historial()->create(['estado' => $pedido->estado, 'user_id' => $request->user()->id, 'comentario' => 'Se registró la garantía: '.$g->resumen()]);
+            \App\Services\Notificador::enviar($pedido->cliente, new \App\Notifications\PedidoModificado($pedido->load('vestimenta'), 'Registro de tu garantía', [['Garantía', 'Sin registrar', $g->resumen()]]));
+
+            return response()->json(['message' => 'Garantía registrada. Se avisó al cliente por correo.']);
+        }
+        $antes = ['Documento' => $g->documento, 'Efectivo' => 'Bs '.number_format((float) $g->monto_efectivo, 0, ',', '.'), 'Objetos' => $g->objetos_dejados ?: 'ninguno', 'Observaciones' => $g->observaciones ?: '—'];
+        $g->update([
+            'tipo_documento' => $datos['tipo_documento'],
+            'objetos_dejados' => trim((string) ($datos['objetos_dejados'] ?? '')) ?: null,
+            'monto_efectivo' => (int) ($datos['monto_efectivo'] ?? 0),
+            'observaciones' => trim((string) ($datos['observaciones'] ?? '')) ?: null,
+        ]);
+        $pedido->historial()->create(['estado' => $pedido->estado, 'user_id' => $request->user()->id, 'comentario' => 'Se corrigió la garantía: '.$g->resumen()]);
+        $g->refresh();
+        $ahora = ['Documento' => $g->documento, 'Efectivo' => 'Bs '.number_format((float) $g->monto_efectivo, 0, ',', '.'), 'Objetos' => $g->objetos_dejados ?: 'ninguno', 'Observaciones' => $g->observaciones ?: '—'];
+        $cambios = collect($ahora)->filter(fn ($v, $k) => $v !== $antes[$k])->map(fn ($v, $k) => [$k.' de la garantía', $antes[$k], $v])->values()->all();
+        if ($cambios) {
+            \App\Services\Notificador::enviar($pedido->cliente, new \App\Notifications\PedidoModificado($pedido->load('vestimenta'), 'Corrección de tu garantía', $cambios));
+        }
+
+        return response()->json(['message' => 'Garantía actualizada. Se avisó al cliente por correo.']);
     }
 
     /** PATCH /admin/pedidos/{id}/corregir — deshace "Entregado" o "Devuelto" registrado por error. */
     public function corregir(Request $request, Pedido $pedido): JsonResponse
     {
-        $datos = $request->validate(['motivo' => ['required', 'string', 'min:5', 'max:255']], ['motivo.required' => 'Explica por qué se corrige el estado.']);
-        $this->servicio->corregirEstado($pedido, $request->user(), $datos['motivo']);
+        $datos = $request->validate([
+            'motivo' => ['required', 'string', 'min:5', 'max:255'],
+            'estado' => ['nullable', 'string', Rule::in(Pedido::correccionesPosibles($pedido->tipo, $pedido->estado))],
+        ], ['motivo.required' => 'Explica por qué se corrige el estado.', 'estado.in' => 'Ese estado no se puede elegir para este pedido.']);
+        $this->servicio->corregirEstado($pedido, $request->user(), $datos['motivo'], $datos['estado'] ?? null);
 
-        return response()->json(['message' => 'Estado corregido a "'.Pedido::NOMBRES_ESTADO[$pedido->estado].'".']);
+        return response()->json(['message' => 'Estado corregido a "'.Pedido::NOMBRES_ESTADO[$pedido->estado].'". Se avisó al cliente por correo.']);
     }
 
     /** PATCH /admin/pedidos/{id}/entrega — edita el registro de la entrega. */
@@ -99,7 +188,7 @@ class PedidoController extends Controller
         ], ['recibido_por.regex' => 'El nombre de quien recibe solo puede tener letras.'], ['entregado_en' => 'fecha de entrega', 'recibido_por' => 'quién recibió']);
         $this->servicio->editarEntrega($pedido, $request->user(), $datos);
 
-        return response()->json(['message' => 'Registro de entrega actualizado.']);
+        return response()->json(['message' => 'Registro de entrega actualizado. Se avisó al cliente por correo.']);
     }
 
     public function notas(Request $request, Pedido $pedido): JsonResponse
@@ -122,9 +211,19 @@ class PedidoController extends Controller
         abort_if(in_array($pedido->estado, ['entregado', 'devuelto'], true), 422, 'No se pueden anular cobros de un pedido ya entregado.');
         abort_if($pedido->estado !== 'pendiente' && $pedido->total_pagado - $pago->monto < $pedido->adelanto_requerido, 422,
             'Este cobro es el adelanto de la reserva. Para anularlo, primero cancela el pedido.');
+        $pagadoAntes = (float) $pedido->total_pagado;
+        $saldoAntes = max(0, (float) $pedido->saldo);
+        $detalle = 'Bs '.number_format((float) $pago->monto, 0, ',', '.').' ('.(\App\Models\Pago::TIPOS[$pago->tipo] ?? $pago->tipo).', '.$pago->metodo.', '.$pago->fecha_pago?->format('d/m/Y').')';
         $pago->delete();
+        $pedido->refresh()->load(['vestimenta', 'cliente', 'pagos']);
+        $pedido->historial()->create(['estado' => $pedido->estado, 'user_id' => request()->user()->id, 'comentario' => 'Cobro anulado: '.$detalle]);
+        \App\Services\Notificador::enviar($pedido->cliente, new \App\Notifications\PedidoModificado($pedido, 'Cobro anulado', [
+            ['Cobro', $detalle, 'Anulado'],
+            ['Total pagado', 'Bs '.number_format($pagadoAntes, 0, ',', '.'), 'Bs '.number_format((float) $pedido->total_pagado, 0, ',', '.')],
+            ['Saldo pendiente', 'Bs '.number_format($saldoAntes, 0, ',', '.'), 'Bs '.number_format(max(0, (float) $pedido->saldo), 0, ',', '.')],
+        ]));
 
-        return response()->json(['message' => 'Cobro anulado.']);
+        return response()->json(['message' => 'Cobro anulado. Se avisó al cliente por correo.']);
     }
 
     /**

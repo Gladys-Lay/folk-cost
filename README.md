@@ -8,6 +8,10 @@ C:\folkcost
 └── frontend   ← React (las pantallas)
 ```
 
+**Dos formas de ponerlo en marcha** (usa siempre la misma, sobre todo el día de la presentación):
+- **Con Docker:** doble clic en `iniciar-docker.bat` (detalles en `DOCKER.md`). No necesita Laragon ni PostgreSQL instalados.
+- **Manual con Laragon y PostgreSQL 18:** es la que explica esta guía; el atajo es `iniciar-folkcost.bat`.
+
 ---
 
 ## 1. Antes de empezar (una sola vez)
@@ -167,61 +171,56 @@ Los primeros correos pueden llegar a **Spam** o **Promociones**: márcalos como 
 
 ## 7. Qué hace el sistema
 
-Dos servicios:
-- **Alquiler:** el cliente pide uno o varios trajes para un periodo y luego los devuelve.
-- **Confección:** fabricación de trajes nuevos y personalizados por cantidad (fraternidades, bloques y grupos). El cliente envía una solicitud, el taller la **cotiza** y el cliente la acepta o rechaza.
+Folk Cost es la web de **un solo negocio** (un taller de la zona Los Andes, La Paz). El cliente no elige tiendas: todo lo que ve es de ese taller. Hay dos servicios:
+- **Alquiler:** el cliente reserva trajes por talla para un evento, los recoge dejando una garantía y los devuelve.
+- **Confección:** trajes nuevos por cantidad (fraternidades, bloques y colegios). El cliente elige telas y colores, el taller **cotiza** y el cliente acepta y paga el adelanto.
 
-**Reglas** (se cambian desde **Configuración** en el panel; los valores iniciales están en `backend/config/folkcost.php`):
-- **Reserva:** un pedido queda reservado cuando el taller registra un **adelanto de al menos Bs 5**. En alquileres se apartan las prendas y dejan de verse en el catálogo.
-- **Salidas (alquiler):** cada prenda tiene sus salidas; el precio baja: 1ra (estreno), 2da y 3ra o más (sugeridos 100/80/60 %; el admin escribe los precios de cada traje). Devolución hasta 7 días después del recojo.
-- **Grupo grande:** desde 24 prendas. A los grupos pequeños se les suma un **30 %**.
-- **Precio de confección por prenda** = materiales + mano de obra × (1 + complejidad) + **utilidad 20 %** (+ 30 % si es grupo pequeño) ± ajuste del taller. La cotización vale 7 días.
-- Categorías: **Mujer, Hombre, Niño y Ambos**. Tallas de adulto S–XL; de niño 4, 6, 8, 10, 12 y 14.
+**Reglas** (los valores iniciales están en `backend/config/folkcost.php`; algunos se cambian desde **Configuración**):
+- **Reserva de alquiler:** el **30 %** del total, pagado por QR y confirmado con un código OTP que llega al correo. El saldo se paga al recoger.
+- **Garantía al recoger:** carnet de identidad físico y una factura de agua, luz o gas. En grupos de 24 o más prendas la deja el encargado del grupo, más **Bs 10 por prenda** en efectivo. Se devuelve al devolver los trajes.
+- **Salidas (alquiler):** cada prenda tiene sus salidas y el precio baja: 1ra (estreno), 2da y 3ra o más (sugeridos 100/80/60 %; el admin escribe los precios). Devolución hasta **3 días** después del recojo; si se atrasa, **+10 %** del total.
+- **Grupo grande:** desde **24 prendas**. A los grupos pequeños se les suma un **30 %**.
+- **Confección por prenda** = materiales + mano de obra × (1 + complejidad) + **utilidad 20 %** (+ 30 % si es grupo pequeño) ± ajuste del taller. La cotización vale 7 días. Para empezar se paga un **adelanto del 10 %**, que el taller acepta al revisar el comprobante.
+- **Evento:** el cliente lo elige de la lista de eventos del calendario (Gran Poder, entradas universitarias…) o escribe otro.
+- **Pago por QR:** el cliente paga desde la app de su banco y **sube la foto del comprobante**; el administrador lo verifica. Para la presentación existe un **banco simulado** (`BANCO_DEMO=true` en `backend/.env`): al escanear el QR, el botón «Cancelar» registra el pago **sin mover dinero real**. En un uso real se pone `BANCO_DEMO=false`.
+- Categorías: **Mujer, Hombre, Niño y Unisex**. Tallas de adulto S–XL; de niño 4, 6, 8, 10, 12 y 14.
 
-**Página pública:** encabezado (Inicio, Catálogo, Confección por cantidad, Niños, Nosotros, Contacto, Iniciar sesión, Registrarse), banner, categorías, novedades, servicios, confección grupal, trajes para niños, beneficios, contacto (WhatsApp, redes, ubicación, formulario de consultas) y pie de página con políticas. Botón flotante de WhatsApp y modo claro/oscuro.
+**Página pública:** Inicio (carrusel, eventos y trajes destacados), **Catálogo** con buscador, pestañas Mujer/Hombre/Niños/Ofertas y etiqueta «Novedad» para los trajes de los últimos 30 días, **Confección por cantidad** (se ven precios sin cuenta; para enviar la solicitud se ingresa), Nosotros, Contacto, términos y condiciones, botón de WhatsApp abajo a la derecha y modo claro/oscuro.
 
-**Panel del cliente** (al iniciar sesión): consultar precios y disponibilidad, solicitar alquiler (directo desde cada traje, sin carrito), solicitar confección, **Mis pedidos** (alquileres, confecciones y cotizaciones con su seguimiento) y Mi cuenta.
+**Panel del cliente:** «Mi panel» con 3 accesos (Alquilar un traje, Pedir confección, Mis pedidos) y un aviso de **cosas pendientes** (pagar, subir otro comprobante, recoger, devolver). En **Mis pedidos**: alquileres, confecciones y cotizaciones con su seguimiento, QR de pago, cita de recojo y recibos.
 
-**Panel administrativo:**
-- **Dashboard:** pedidos en curso, atrasados, cobros, cotizaciones por revisar, consultas nuevas, pedidos por día/semana/mes.
-- **Usuarios:** registrar, editar, activar/desactivar clientes y ver su historial.
-- **Catálogo:** trajes con foto principal, **galería (hasta 6 fotos)**, descripción, categoría, precio por salida, materiales y "Destacar en inicio".
-- **Categorías** (danzas y tipos), **Alquileres**, **Confección grupal**, **Trajes infantiles**, **Pedidos** (todos, con sus estados).
-- **Cotizaciones:** revisar el cálculo, aplicar ajuste o descuento, cambiar la fecha y **enviar el precio al cliente por correo**.
-- **Reportes** (pantalla, Excel/CSV e impresión): alquileres grandes/pequeños, confecciones, cotizaciones, prendas por confeccionar y alquiladas, reservas, cobros, clientes, consultas, cambios de contraseña, materiales y stock bajo.
-- **Taller:** prendas para alquiler, materiales e inventario, consultas de la web. **Sistema:** Configuración (datos del negocio, WhatsApp, redes, moneda y parámetros).
+**Panel administrativo** (menú por secciones):
+- **Principal:** Dashboard.
+- **Atención al cliente:** Pedidos (pestañas Alquiler / Confección, filtro por grupo y estado), Cotizaciones, **Pagos** (todos los cobros, comprobantes por revisar y totales por método), Clientes y Consultas.
+- **Catálogo y taller:** Catálogo de trajes, Prendas para alquiler, Materiales e inventario.
+- **Análisis:** Reportes (pantalla, Excel/CSV e impresión) y Accesos al sistema.
+- **Sistema:** Configuración (datos del negocio, QR de pago, WhatsApp, redes y parámetros).
 
-### Últimos cambios
+**Módulos para el próximo semestre** (no están en esta versión): personalización 2D del traje y sistema experto.
 
-- **QR de pago real** (Banco BISA, a nombre de Layme Mamani Gladys Patricia) y **WhatsApp 64194195**.
-- **Finalizar reserva → cita**: después de subir el comprobante, el cliente pulsa "Finalizar y recibir mi cita", elige la hora y le llega un correo con la cita (fecha, hora, lugar, saldo) y un archivo .ics para su calendario. El taller también recibe el aviso.
-- **Términos y condiciones** obligatorios para ingresar y para registrarse (página /terminos).
-- **Inicio más simple**: banner, las 7 danzas, 4 trajes destacados y un bloque de confección y contacto. Los dibujos ya no tienen animación.
-- **7 danzas** para adultos y niños: Diablada, Morenada, Caporales, Saya, Tinku, Llamerada y Kullawada.
-- **Devolución atrasada: recargo del 15 %** del total (configurable).
-- Panel: Alquileres = solo grupos pequeños (incluye trajes infantiles); Confección = solo en proceso; botón **Editar** en cada traje; Catálogo y Categorías en una sola pantalla; nuevo apartado **Adelantos por QR** (solo lectura); se quitaron del menú Trajes infantiles, Tiendas afiliadas, Fotos y carrusel y Respaldos; en Accesos se quitó el navegador y el filtro de rol.
+### Cambios del 16/12/2026
 
-### Novedades: tiendas, reservas con QR y seguridad
+- **Un solo negocio:** se quitaron las tiendas afiliadas y la comisión (tablas `tiendas` y `danza_tienda`). La base de datos queda con **25 tablas**.
+- **Evento sin duplicados:** pedidos y cotizaciones guardan `evento_id` (evento del calendario) **o** `otro_evento` (texto), nunca los dos.
+- **Menú del administrador** reorganizado por secciones; «Adelantos por QR» pasó a **Pagos**.
+- **Parte del cliente:** Mi panel con pendientes, evento en lista desplegable, confección visible sin cuenta, buscador del catálogo, «Novedad» solo para trajes nuevos y WhatsApp abajo a la derecha.
+- **Confección sin dibujo 2D:** el paso se llama «2. Elige telas y colores» y muestra la **foto del traje** (girar, acercar, centrar). Mi cotización y el panel del taller muestran las telas con un círculo del color elegido.
+- **Banco simulado con interruptor** (`BANCO_DEMO`) y `APP_DEBUG=false` por defecto.
+- Los alquileres de ejemplo con garantías ya no se cargan desde una migración: están en `GarantiasDemoSeeder` (se cargan con `php artisan db:seed`).
 
-- **Tiendas afiliadas** (las registra el admin): giro, dirección, celular, danzas, foto, **QR de pago** y **comisión**. Los trajes de una tienda cobran esa comisión en cada pedido. Página pública **/tiendas**.
-- **Ofertas**: % de descuento por traje con fecha límite (pestaña "% Ofertas" del catálogo y sección en la portada).
-- **Precio por talla**: recargo en Bs por talla (ej. L +5, XL +10).
-- **Todo en bolivianos enteros**: precios, adelantos y cobros sin centavos (solo los materiales pueden llevar centavos).
-- **Reserva con el 30 %** (configurable): el cliente confirma con un **código OTP** que llega a su correo, ve el **QR del banco** (de la tienda o del negocio) con el monto y sube la **foto del comprobante**; el taller verifica y registra el pago.
-- **Recibo imprimible** (o PDF) con **QR de verificación**: quien lo escanea abre /verificar y ve si es auténtico.
-- **Códigos OTP de 6 dígitos** por correo, con mensaje de alerta, para: confirmar una reserva, cambiar la contraseña, cambiar el correo y el **ingreso del administrador desde un equipo nuevo** (puede marcar "confiar en este equipo").
-- **Cambiar o corregir el estado**: al entregar se anota **quién recibe**; el registro de entrega se puede **editar**, y "Entregado"/"Devuelto" marcado por error se **corrige** con motivo (queda en el historial).
-- **Eventos** (Gran Poder, Carnaval de Oruro...) y **carrusel de imágenes** en la portada (Admin → Fotos y carrusel).
-- **Reportes nuevos**: tiendas afiliadas (monto, comisión, lo que le toca a cada tienda) y **trajes más alquilados**.
-- **Respaldos (backup)**: copia de seguridad de toda la base de datos y las fotos en un .zip. Admin → Respaldos, o `php artisan folkcost:respaldo`. Se hace sola cada día a las 02:00 si está corriendo `php artisan schedule:work`. Para restaurar: `php artisan folkcost:restaurar nombre.zip`.
-- **Seguridad**: los parámetros de seguridad no se editan desde el panel; encabezados de seguridad en el backend; al compilar el frontend (`npm run build`) se agrega una política CSP, sin source maps ni console.log. Los precios y permisos siempre se recalculan en el servidor. **Ya no se guarda la IP** de los usuarios.
+### Otras funciones
 
-**Validaciones:** se revisan en el navegador y otra vez en el servidor, con mensajes en español. Las reglas del negocio están en `backend/README.md`.
+- **Ofertas** por traje con fecha límite y **precio por talla** (ej. L +5, XL +10). Todo en bolivianos enteros (solo los materiales llevan centavos).
+- **Recibo imprimible** (o PDF) con **QR de verificación** (/verificar).
+- **Códigos OTP de 6 dígitos** por correo para confirmar una reserva, cambiar la contraseña o el correo, y para el ingreso del administrador desde un equipo nuevo.
+- **Cita de recojo** con archivo .ics para el calendario; el taller recibe el aviso.
+- **Correo al cliente** cada vez que el administrador modifica su pedido.
+- **Corregir estados** con motivo (queda en el historial) y registro de quién recibe.
+- **Respaldos (backup)** de la base de datos y las fotos: `php artisan folkcost:respaldo` (cada día a las 02:00 si corre `php artisan schedule:work`). Restaurar: `php artisan folkcost:restaurar nombre.zip`.
+- **Seguridad:** comprobantes y documentos fuera de la carpeta pública, límite de intentos en el ingreso, enlace del QR con un código aleatorio (sin datos del cliente), reglas CHECK en la base de datos, precios y permisos recalculados en el servidor, sin guardar la IP de los usuarios.
 
-**Pruebas automáticas:** en la terminal de Laragon, dentro de `C:\folkcost\backend`, ejecuta `php artisan test` (son 34 pruebas).
+**Validaciones:** se revisan en el navegador y otra vez en el servidor, con mensajes en español.
 
-**Recordarme:** si al ingresar se deja marcada la casilla, la sesión sigue abierta aunque cierres el navegador; si no, se cierra al cerrarlo.
+**Pruebas automáticas:** dentro de `C:\folkcost\backend`, ejecuta `php artisan test` (son **50 pruebas**).
 
-**Si actualizas desde una versión anterior** borra y vuelve a crear las tablas con `php artisan migrate:fresh --seed` (se pierden los datos de prueba y se vuelven a cargar).
-
-Por ahora no hay logo: el nombre del negocio se muestra como texto y se cambia en Configuración.
+**Recordarme:** si al ingresar se deja marcada la casilla, la sesión sigue abierta aunque cierres el navegador.

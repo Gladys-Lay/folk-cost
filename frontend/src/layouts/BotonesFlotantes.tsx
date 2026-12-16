@@ -11,7 +11,8 @@ function Icono({ d, clase = "h-5 w-5" }: { d: string; clase?: string }) {
   return <svg viewBox="0 0 24 24" className={clase} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={d} /></svg>
 }
 
-export default function BotonesFlotantes() {
+/** sobreWhatsapp: en las páginas públicas la flecha va encima del botón de WhatsApp (abajo a la derecha). */
+export default function BotonesFlotantes({ sobreWhatsapp = false }: { sobreWhatsapp?: boolean }) {
   const [direccion, setDireccion] = useState<"arriba" | "abajo" | null>(null)
   const ultimo = useRef(0)
   const temporizador = useRef<number | undefined>(undefined)
@@ -52,7 +53,7 @@ export default function BotonesFlotantes() {
       onMouseEnter={() => window.clearTimeout(temporizador.current)}
       onMouseLeave={() => { temporizador.current = window.setTimeout(() => setDireccion(null), 1200) }} tabIndex={direccion ? 0 : -1} aria-hidden={!direccion}
       aria-label={direccion === "arriba" ? "Subir al inicio de la página" : "Bajar al final de la página"}
-      className={`no-imprimir fixed bottom-5 right-4 z-50 flex h-12 w-12 items-center justify-center rounded-full bg-noche-900/90 text-white shadow-xl shadow-black/30 ring-1 ring-white/10 backdrop-blur-md transition-all duration-300 hover:bg-noche-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-marca-400 ${direccion ? "translate-y-0 opacity-100" : "pointer-events-none translate-y-4 opacity-0"}`}>
+      className={`no-imprimir fixed ${sobreWhatsapp ? "bottom-[5.5rem] right-6" : "bottom-5 right-4"} z-50 flex h-12 w-12 items-center justify-center rounded-full bg-noche-900/90 text-white shadow-xl shadow-black/30 ring-1 ring-white/10 backdrop-blur-md transition-all duration-300 hover:bg-noche-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-marca-400 ${direccion ? "translate-y-0 opacity-100" : "pointer-events-none translate-y-4 opacity-0"}`}>
       {direccion === "arriba" ? <Icono d="M12 19V5M5 12l7-7 7 7" /> : <Icono d="M12 5v14M19 12l-7 7-7-7" />}
     </button>
   )

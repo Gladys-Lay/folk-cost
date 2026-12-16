@@ -68,6 +68,7 @@ class ConfiguracionController extends Controller
             'moneda' => ['required', 'string', 'max:5'],
             'politicas' => ['nullable', 'string', 'max:3000'],
             'porcentaje_reserva' => ['required', 'numeric', 'min:0.05', 'max:1'],
+            'porcentaje_adelanto_confeccion' => ['required', 'numeric', 'min:0.05', 'max:1'],
             'porcentaje_atraso' => ['required', 'numeric', 'min:0', 'max:1'],
             'grupo_grande_desde' => ['required', 'integer', 'min:2', 'max:500'],
             'recargo_grupo_pequeno' => ['required', 'numeric', 'min:0', 'max:2'],
@@ -75,6 +76,8 @@ class ConfiguracionController extends Controller
             'dias_max_flete' => ['required', 'integer', 'min:1', 'max:60'],
             'dias_validez_cotizacion' => ['required', 'integer', 'min:1', 'max:90'],
             'garantia_alquiler' => ['required', 'string', 'max:500'],
+            'garantia_grupo_grande' => ['required', 'string', 'max:500'],
+            'garantia_efectivo_prenda' => ['required', 'integer', 'min:0', 'max:1000'],
             'citas_desde' => ['required', 'date_format:H:i'],
             'citas_hasta' => ['required', 'date_format:H:i', 'after:citas_desde'],
         ], [
@@ -82,10 +85,10 @@ class ConfiguracionController extends Controller
             'citas_hasta.after' => 'La última hora de citas debe ser después de la primera.',
             'whatsapp.regex' => 'Escribe el WhatsApp con el código de Bolivia, sin espacios ni +: 591 y 8 dígitos (ej. 59171234567).',
         ], [
-            'nombre_negocio' => 'nombre del negocio', 'porcentaje_reserva' => 'porcentaje de reserva', 'giro' => 'giro del negocio', 'grupo_grande_desde' => 'grupo grande desde',
+            'nombre_negocio' => 'nombre del negocio', 'porcentaje_reserva' => 'porcentaje de reserva', 'porcentaje_adelanto_confeccion' => 'adelanto de confección', 'giro' => 'giro del negocio', 'grupo_grande_desde' => 'grupo grande desde',
             'recargo_grupo_pequeno' => 'recargo de grupo pequeño', 'margen_confeccion' => 'utilidad de confección',
             'dias_max_flete' => 'días máximos de alquiler', 'dias_validez_cotizacion' => 'validez de la cotización', 'mapa_url' => 'enlace del mapa',
-            'garantia_alquiler' => 'garantía para alquilar', 'banco_nombre' => 'banco', 'cuenta_numero' => 'número de cuenta', 'titular_qr' => 'beneficiario', 'citas_desde' => 'primera hora de citas', 'citas_hasta' => 'última hora de citas',
+            'garantia_alquiler' => 'garantía de grupos pequeños', 'garantia_grupo_grande' => 'garantía de grupos grandes', 'garantia_efectivo_prenda' => 'efectivo por prenda', 'banco_nombre' => 'banco', 'cuenta_numero' => 'número de cuenta', 'titular_qr' => 'beneficiario', 'citas_desde' => 'primera hora de citas', 'citas_hasta' => 'última hora de citas',
         ]);
 
         Configuracion::guardar($datos);

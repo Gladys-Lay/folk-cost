@@ -49,8 +49,8 @@ class MisPedidosController extends Controller
     {
         abort_unless($pedido->user_id === $request->user()->id, 404);
 
-        return response()->json($pedido->load(['vestimenta.danza', 'detalles.material:id,nombre,unidad', 'historial', 'pagos', 'prendas:id,codigo,talla', 'tienda:id,nombre,direccion,telefono'])->toArray()
-            + ['adelanto_minimo' => $pedido->adelanto_requerido, 'porcentaje_reserva' => (float) config('folkcost.porcentaje_reserva'),
+        return response()->json($pedido->load(['vestimenta.danza', 'detalles.material:id,nombre,unidad', 'historial', 'pagos', 'prendas:id,codigo,talla', 'garantia', 'eventoRelacionado'])->toArray()
+            + ['adelanto_minimo' => $pedido->adelanto_requerido, 'porcentaje_reserva' => $pedido->porcentajeAdelanto(),
                 'pago' => $pedido->reserva_confirmada_en ? Recibos::datosPago($pedido) : null]);
     }
 

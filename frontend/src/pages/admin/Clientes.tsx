@@ -25,7 +25,7 @@ export default function Clientes() {
 
   return (
     <>
-      <Encabezado titulo="Usuarios" descripcion="Clientes registrados: personas, fraternidades, bloques y grupos." acciones={<Boton onClick={() => setNuevo(true)}>Registrar cliente</Boton>} />
+      <Encabezado titulo="Clientes" descripcion="Clientes registrados: personas, fraternidades, bloques y grupos." acciones={<Boton onClick={() => setNuevo(true)}>Registrar cliente</Boton>} />
       <Tarjeta sinPadding>
         <div className="border-b border-gray-100 p-4">
           <Entrada className="max-w-sm" placeholder="Buscar por nombre, correo o celular..." defaultValue={params.get("q") ?? ""} onChange={(e) => filtro("q", e.target.value)} aria-label="Buscar" />

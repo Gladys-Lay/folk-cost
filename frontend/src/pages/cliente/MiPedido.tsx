@@ -9,6 +9,7 @@ import { Boton, Cargando, Dato, Encabezado, EstadoPedido, ErrorCarga, FotoVestim
 import SeguimientoCliente from "../../components/pedido/SeguimientoCliente"
 import { DesglosePedido, EstadoCuenta } from "../../components/pedido/Resumen"
 import PagoReserva from "../../components/pedido/PagoReserva"
+import { DetalleGarantia } from "../../components/pedido/Garantia"
 
 export default function MiPedido() {
   const { id } = useParams()
@@ -108,7 +109,10 @@ export default function MiPedido() {
 
         <div className="order-first space-y-6 lg:order-none">
           <PagoReserva pedido={p} recargar={recargar} />
-          {p.tipo === "alquiler" && (
+          {p.tipo === "alquiler" && p.garantia && (
+            <Tarjeta titulo="Tu garantía"><DetalleGarantia garantia={p.garantia} /></Tarjeta>
+          )}
+          {p.tipo === "alquiler" && !p.garantia && (
             <Tarjeta titulo="Recuerda">
               <ul className="space-y-2 text-sm text-gray-700">
                 <li className="flex gap-2"><span className="text-marca-600">●</span><span>Al recoger deja tu <strong>carnet de identidad físico</strong> y una <strong>factura de agua, luz o gas</strong>.</span></li>

@@ -23,7 +23,6 @@ interface Reporte {
 /* Grupos de reportes que pidió el taller */
 const GRUPOS: { titulo: string; tipos: [string, string][] }[] = [
   { titulo: "Alquileres", tipos: [["alquileres-grandes", "Grupos grandes"], ["alquileres-pequenos", "Grupos pequeños"], ["prendas-alquiladas", "Prendas alquiladas"], ["mas-alquilados", "Trajes más alquilados"]] },
-  { titulo: "Tiendas afiliadas", tipos: [["tiendas", "Alquileres y comisión por tienda"]] },
   { titulo: "Confección", tipos: [["confecciones", "Pedidos de confección"], ["cotizaciones", "Cotizaciones"], ["prendas-pendientes", "Prendas por confeccionar"]] },
   { titulo: "Pedidos y dinero", tipos: [["pedidos-periodo", "Por día, semana o mes"], ["reservas", "Reservas y adelantos"], ["cobros", "Cobros"]] },
   { titulo: "Clientes", tipos: [["clientes", "Clientes y en línea"], ["consultas", "Consultas recibidas"], ["contrasenas", "Cambios de contraseña"]] },

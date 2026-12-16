@@ -8,15 +8,15 @@ import { Alerta, AreaTexto, Boton, Campo, Cargando, Encabezado, Entrada, ErrorCa
 
 type Seguridad = { contrasena_minimo: number; intentos_login_por_minuto: number; codigo_otp_digitos: number; codigo_otp_minutos: number; codigo_otp_intentos: number; otp_para: string[]; sesion_inactiva_minutos: number }
 type Datos = Record<string, unknown> & { seguridad?: Seguridad; qr_url?: string | null; qr_ejemplo?: QrPago }
-const TEXTO = ["nombre_negocio", "giro", "titular_qr", "eslogan", "descripcion", "whatsapp", "telefono", "correo", "direccion", "ciudad", "horario", "mapa_url", "facebook", "instagram", "tiktok", "moneda", "politicas", "garantia_alquiler", "citas_desde", "citas_hasta", "banco_nombre", "cuenta_numero"]
-const PORCENTAJES = ["porcentaje_reserva", "porcentaje_atraso", "recargo_grupo_pequeno", "margen_confeccion"]
-const NUMEROS = ["grupo_grande_desde", "dias_max_flete", "dias_validez_cotizacion", ...PORCENTAJES]
+const TEXTO = ["nombre_negocio", "giro", "titular_qr", "eslogan", "descripcion", "whatsapp", "telefono", "correo", "direccion", "ciudad", "horario", "mapa_url", "facebook", "instagram", "tiktok", "moneda", "politicas", "garantia_alquiler", "garantia_grupo_grande", "citas_desde", "citas_hasta", "banco_nombre", "cuenta_numero"]
+const PORCENTAJES = ["porcentaje_reserva", "porcentaje_adelanto_confeccion", "porcentaje_atraso", "recargo_grupo_pequeno", "margen_confeccion"]
+const NUMEROS = ["grupo_grande_desde", "dias_max_flete", "dias_validez_cotizacion", "garantia_efectivo_prenda", ...PORCENTAJES]
 // Pestañas de la configuración y qué campos tiene cada una (para saltar a la que tiene un error)
 const PESTANAS = [
   { id: "negocio", texto: "El negocio", campos: ["nombre_negocio", "giro", "eslogan", "descripcion", "moneda", "horario"] },
   { id: "contacto", texto: "Contacto y redes", campos: ["whatsapp", "telefono", "correo", "direccion", "ciudad", "mapa_url", "facebook", "instagram", "tiktok"] },
-  { id: "alquiler", texto: "Alquiler", campos: ["porcentaje_reserva", "porcentaje_atraso", "dias_max_flete", "garantia_alquiler", "citas_desde", "citas_hasta", "banco_nombre", "cuenta_numero"] },
-  { id: "confeccion", texto: "Confección", campos: ["grupo_grande_desde", "recargo_grupo_pequeno", "margen_confeccion", "dias_validez_cotizacion"] },
+  { id: "alquiler", texto: "Alquiler", campos: ["porcentaje_reserva", "porcentaje_atraso", "dias_max_flete", "garantia_alquiler", "garantia_grupo_grande", "garantia_efectivo_prenda", "citas_desde", "citas_hasta", "banco_nombre", "cuenta_numero"] },
+  { id: "confeccion", texto: "Confección", campos: ["porcentaje_adelanto_confeccion", "grupo_grande_desde", "recargo_grupo_pequeno", "margen_confeccion", "dias_validez_cotizacion"] },
   { id: "pagos", texto: "Pago con QR", campos: ["banco_nombre", "cuenta_numero", "titular_qr"] },
   { id: "politicas", texto: "Políticas", campos: ["politicas"] },
   { id: "seguridad", texto: "Seguridad", campos: [] },
@@ -63,12 +63,15 @@ export default function Configuracion() {
       giro: v("giro").trim().length < 3 ? "Escribe el giro del negocio (su actividad principal)." : "",
       porcentaje_atraso: reglas.numero(v("porcentaje_atraso"), "recargo por atraso", { min: 0 }) || (Number(v("porcentaje_atraso")) > 100 ? "Máximo 100 %." : ""),
       porcentaje_reserva: reglas.numero(v("porcentaje_reserva"), "porcentaje de reserva", { min: 5 }) || (Number(v("porcentaje_reserva")) > 100 ? "Máximo 100 %." : ""),
+      porcentaje_adelanto_confeccion: reglas.numero(v("porcentaje_adelanto_confeccion"), "adelanto de confección", { min: 5 }) || (Number(v("porcentaje_adelanto_confeccion")) > 100 ? "Máximo 100 %." : ""),
       grupo_grande_desde: entero("grupo_grande_desde", "grupo grande desde", 2, 500),
       dias_max_flete: entero("dias_max_flete", "días máximos de alquiler", 1, 60),
       dias_validez_cotizacion: entero("dias_validez_cotizacion", "validez de la cotización", 1, 90),
       recargo_grupo_pequeno: reglas.numero(v("recargo_grupo_pequeno"), "recargo", { min: 0 }) || (Number(v("recargo_grupo_pequeno")) > 200 ? "Máximo 200 %." : ""),
       margen_confeccion: reglas.numero(v("margen_confeccion"), "utilidad", { min: 0 }) || (Number(v("margen_confeccion")) > 200 ? "Máximo 200 %." : ""),
       garantia_alquiler: v("garantia_alquiler").trim() ? "" : "Escribe al menos un requisito de garantía.",
+      garantia_grupo_grande: v("garantia_grupo_grande").trim() ? "" : "Escribe al menos un requisito para grupos grandes.",
+      garantia_efectivo_prenda: entero("garantia_efectivo_prenda", "efectivo por prenda", 0, 1000),
       banco_nombre: v("banco_nombre").trim() ? "" : "Escribe el nombre del banco.",
       cuenta_numero: /^\d{6,20}$/.test(v("cuenta_numero").trim()) ? "" : "Solo dígitos, de 6 a 20.",
       titular_qr: v("titular_qr").trim() ? "" : "Escribe el beneficiario de la cuenta.",
@@ -184,13 +187,27 @@ export default function Configuracion() {
                   <Entrada type="time" step={1800} value={v("citas_hasta")} onChange={(e) => cambiar("citas_hasta", e.target.value)} error={errores.citas_hasta} />
                 </Campo>
                 <div />
-                <Campo etiqueta="Garantía que deja el cliente al recoger" error={errores.garantia_alquiler} ayuda="Una por línea. Sale en el recibo, en el correo de la cita y en la página." className="sm:col-span-3">
-                  <AreaTexto rows={3} maxLength={500} value={v("garantia_alquiler")} onChange={(e) => cambiar("garantia_alquiler", e.target.value)} />
-                </Campo>
+              </div>
+              <div className="mt-5 grid gap-4 lg:grid-cols-2">
+                <div className="rounded-xl border border-gray-200 p-4">
+                  <p className="text-sm font-semibold text-noche-900">Garantía de grupos pequeños</p>
+                  <p className="mb-2 text-xs text-gray-500">Menos de {v("grupo_grande_desde") || "24"} prendas: la deja cada cliente.</p>
+                  <Campo etiqueta="Qué deja al recoger" error={errores.garantia_alquiler} ayuda="Una por línea. Sale en el recibo, el correo de la cita y la web.">
+                    <AreaTexto rows={3} maxLength={500} value={v("garantia_alquiler")} onChange={(e) => cambiar("garantia_alquiler", e.target.value)} />
+                  </Campo>
+                </div>
+                <div className="rounded-xl border border-gray-200 p-4">
+                  <p className="text-sm font-semibold text-noche-900">Garantía de grupos grandes</p>
+                  <p className="mb-2 text-xs text-gray-500">Desde {v("grupo_grande_desde") || "24"} prendas (fraternidades, bloques): la deja el encargado del grupo.</p>
+                  <Campo etiqueta="Qué deja el encargado" error={errores.garantia_grupo_grande} ayuda="Una por línea. El carnet es obligatorio.">
+                    <AreaTexto rows={3} maxLength={500} value={v("garantia_grupo_grande")} onChange={(e) => cambiar("garantia_grupo_grande", e.target.value)} />
+                  </Campo>
+                  <div className="mt-3">{numero("garantia_efectivo_prenda", "Más efectivo por prenda", "0 = sin efectivo. Se devuelve al recibir los trajes.", "Bs")}</div>
+                </div>
               </div>
               <div className="mt-5 rounded-xl bg-marca-50 p-4 text-sm text-noche-900">
                 <p className="font-semibold">Así queda con un alquiler de Bs {ejemplo}:</p>
-                <p className="mt-1">Reserva pagando <strong>Bs {Math.ceil(ejemplo * pct("porcentaje_reserva") / 100)}</strong> con QR · devuelve como máximo <strong>{v("dias_max_flete") || "–"} días</strong> después · si se atrasa paga <strong>Bs {Math.round(ejemplo * pct("porcentaje_atraso") / 100)}</strong> extra · citas de <strong>{v("citas_desde")}</strong> a <strong>{v("citas_hasta")}</strong>.</p>
+                <p className="mt-1">Reserva pagando <strong>Bs {Math.ceil(ejemplo * pct("porcentaje_reserva") / 100)}</strong> con QR · devuelve como máximo <strong>{v("dias_max_flete") || "–"} días</strong> después · si se atrasa paga <strong>Bs {Math.round(ejemplo * pct("porcentaje_atraso") / 100)}</strong> extra · citas de <strong>{v("citas_desde")}</strong> a <strong>{v("citas_hasta")}</strong>. Un grupo grande de 30 prendas deja <strong>Bs {30 * (Number(v("garantia_efectivo_prenda")) || 0)}</strong> de garantía en efectivo.</p>
               </div>
             </Tarjeta>
           )}
@@ -198,6 +215,7 @@ export default function Configuracion() {
           {pestana === "confeccion" && (
             <Tarjeta titulo="Reglas de la confección">
               <div className="grid gap-4 sm:grid-cols-2">
+                {numero("porcentaje_adelanto_confeccion", "Adelanto para confeccionar", "Se paga con QR y tú lo aceptas.", "%")}
                 {numero("grupo_grande_desde", "Grupo grande desde", "Desde estas prendas no hay recargo.", "prendas")}
                 {numero("recargo_grupo_pequeno", "Recargo a grupos pequeños", "Se suma si piden menos prendas.", "%")}
                 {numero("margen_confeccion", "Utilidad del taller", "Sobre materiales y mano de obra.", "%")}
