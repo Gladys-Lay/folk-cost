@@ -263,6 +263,11 @@ class PedidoService
         if (! in_array($estado, $posibles, true)) {
             throw ValidationException::withMessages(['estado' => 'Ese estado no se puede elegir para este pedido.']);
         }
+        // Si ya se cobró el recargo por atraso, deshacer la devolución lo borraría y el saldo quedaría negativo
+        if ($pedido->estado === 'devuelto' && (float) $pedido->recargo_atraso > 0 && $pedido->total_pagado > $pedido->monto_total) {
+            $cobrado = min((float) $pedido->recargo_atraso, round($pedido->total_pagado - $pedido->monto_total, 2));
+            throw ValidationException::withMessages(['estado' => "Ya se cobró Bs {$cobrado} de recargo por atraso. Primero anula ese cobro en «Cobros y adelanto» y después corrige el estado."]);
+        }
         $antes = Pedido::NOMBRES_ESTADO[$pedido->estado];
         $garantiaAntes = $pedido->garantia?->resumen();
         DB::transaction(function () use ($pedido, $usuario, $motivo, $estado) {
@@ -366,8 +371,12 @@ class PedidoService
      */
     public function registrarPago(Pedido $pedido, User $usuario, array $datos): Pago
     {
-        if (in_array($pedido->estado, ['cancelado', 'devuelto'], true)) {
-            throw ValidationException::withMessages(['monto' => 'No se pueden registrar cobros en un pedido '.($pedido->estado === 'cancelado' ? 'cancelado' : 'ya devuelto').'.']);
+        if ($pedido->estado === 'cancelado') {
+            throw ValidationException::withMessages(['monto' => 'No se pueden registrar cobros en un pedido cancelado.']);
+        }
+        // Un alquiler devuelto solo admite el cobro de lo que falta (el recargo por atraso)
+        if ($pedido->estado === 'devuelto' && $pedido->saldo <= 0) {
+            throw ValidationException::withMessages(['monto' => 'Este pedido ya está devuelto y pagado: no hay nada más que cobrar.']);
         }
         if ($datos['monto'] > $pedido->saldo + 0.001) {
             throw ValidationException::withMessages(['monto' => 'El cobro no puede ser mayor al saldo pendiente (Bs '.number_format($pedido->saldo, 2, ',', '.').').']);
@@ -377,7 +386,7 @@ class PedidoService
             throw ValidationException::withMessages(['monto' => 'Para reservar, el adelanto debe ser el '.$this->pct($pedido).' % del total: al menos Bs '.number_format($minimo, 0, ',', '.').'.']);
         }
 
-        $datos['tipo'] ??= $pedido->estado === 'pendiente' ? 'adelanto' : 'saldo';
+        $datos['tipo'] = $pedido->estado === 'devuelto' ? 'recargo' : ($datos['tipo'] ?? ($pedido->estado === 'pendiente' ? 'adelanto' : 'saldo'));
         $reservar = $pedido->estado === 'pendiente';
 
         $pago = DB::transaction(function () use ($pedido, $usuario, $datos, $reservar) {

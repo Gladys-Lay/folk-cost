@@ -14,6 +14,8 @@ if errorlevel 1 (
 cd /d C:\folkcost\backend
 "%PHP%" -m | find /i "pdo_pgsql" >nul || echo   AVISO: este PHP no tiene pdo_pgsql.
 "%PHP%" artisan config:clear
+rem Aplica los cambios pendientes de la base de datos (si no hay, no hace nada)
+"%PHP%" artisan migrate --force
 start "Folk Cost - backend (no cerrar)" cmd /k ""%PHP%" artisan serve"
 
 cd /d C:\folkcost\frontend

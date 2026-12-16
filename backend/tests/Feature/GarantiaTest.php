@@ -136,6 +136,29 @@ class GarantiaTest extends TestCase
         $this->assertSame(2, $p->historial()->where('comentario', 'like', 'Corrección:%')->count());
     }
 
+    public function test_no_se_corrige_una_devolucion_con_recargo_ya_cobrado(): void
+    {
+        $this->entregar(['garantia' => ['tipo_documento' => 'carnet_factura_luz', 'monto_efectivo' => 0]])->assertOk();
+        $this->actingAs($this->admin, 'sanctum')->patchJson("/api/admin/pedidos/{$this->pedido->id}/estado", ['estado' => 'devuelto'])->assertOk();
+        // Simula una devolución atrasada con recargo de Bs 19, y su cobro
+        $this->pedido->refresh()->update(['recargo_atraso' => 19]);
+        $pago = $this->actingAs($this->admin, 'sanctum')->postJson("/api/admin/pedidos/{$this->pedido->id}/pagos", ['monto' => 19, 'metodo' => 'efectivo', 'fecha_pago' => now()->toDateString()])->assertCreated();
+        $pago = \App\Models\Pago::where('pedido_id', $this->pedido->id)->orderByDesc('id')->first();
+        $this->assertSame('recargo', $pago->tipo);   // el cobro después de la devolución es el recargo
+        $pago = $pago->id;
+
+        $this->actingAs($this->admin, 'sanctum')->patchJson("/api/admin/pedidos/{$this->pedido->id}/corregir", ['motivo' => 'Error al registrar', 'estado' => 'entregado'])
+            ->assertUnprocessable()->assertJsonValidationErrors('estado');
+        $this->assertSame('devuelto', $this->pedido->fresh()->estado);
+
+        // Anulado el cobro del recargo, ya se puede corregir y el saldo no queda negativo
+        $this->actingAs($this->admin, 'sanctum')->deleteJson("/api/admin/pedidos/{$this->pedido->id}/pagos/{$pago}", ['motivo' => 'Se corrige la devolución'])->assertOk();
+        $this->actingAs($this->admin, 'sanctum')->patchJson("/api/admin/pedidos/{$this->pedido->id}/corregir", ['motivo' => 'Error al registrar', 'estado' => 'entregado'])->assertOk();
+        $p = $this->pedido->fresh();
+        $this->assertSame('entregado', $p->estado);
+        $this->assertGreaterThanOrEqual(0, $p->saldo);
+    }
+
     public function test_la_base_rechaza_garantias_invalidas(): void
     {
         if (\DB::connection()->getDriverName() !== 'pgsql') {

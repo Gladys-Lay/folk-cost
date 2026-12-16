@@ -50,7 +50,7 @@ export type Estado = keyof typeof ESTADOS
 
 export const METODOS: Record<string, string> = { efectivo: "Efectivo", transferencia: "Transferencia", qr: "QR" }
 
-export const TIPOS_PAGO: Record<string, string> = { adelanto: "Adelanto (reserva)", saldo: "Saldo", otro: "Otro" }
+export const TIPOS_PAGO: Record<string, string> = { adelanto: "Adelanto (reserva)", saldo: "Saldo", recargo: "Recargo por atraso", otro: "Otro" }
 export const TALLAS = ["S", "M", "L", "XL"] as const
 export const GRUPO: Record<string, string> = { grande: "Grupo grande", pequeno: "Grupo pequeño" }
 

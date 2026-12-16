@@ -210,6 +210,10 @@ Folk Cost es la web de **un solo negocio** (un taller de la zona Los Andes, La P
 - **Corregir estado** con desplegable (Entregado, Reservado…) que regresa uno o dos pasos; **recibos con botón «Volver»**.
 - **Receta del traje** en una tabla ordenada: componente, tipo, material, **precio editable** (cambia el precio del material), cantidad y subtotal; los accesorios (Botas) solo muestran sus materiales.
 - **Materiales:** estado Habilitado/Deshabilitado y «¿Cuánto queda?» (se registra como ajuste en el kardex).
+- **Recargo por atraso:** después de registrar la devolución se puede cobrar (tipo de cobro «Recargo por atraso») y anular si fue un error. No se puede corregir una devolución con el recargo ya cobrado sin anularlo antes (el saldo nunca queda negativo).
+- **Guardar todo o nada:** el precio corregido en la receta se guarda junto con el traje, y «¿Cuánto queda?» junto con el material; si algo falla, no cambia nada.
+- **Deshabilitar un material** avisa qué trajes del catálogo lo usan (no se podrán cotizar).
+- `iniciar-folkcost.bat` aplica solo los cambios pendientes de la base de datos (`php artisan migrate`) cada vez que arranca.
 - **Diseño adaptable (responsive):** en el celular las tablas se ven como tarjetas; formularios y columnas sin espacios vacíos; carrusel de inicio más grande.
 
 ### Otras funciones
@@ -225,6 +229,6 @@ Folk Cost es la web de **un solo negocio** (un taller de la zona Los Andes, La P
 
 **Validaciones:** se revisan en el navegador y otra vez en el servidor, con mensajes en español.
 
-**Pruebas automáticas:** dentro de `C:\folkcost\backend`, ejecuta `php artisan test` (son **52 pruebas**).
+**Pruebas automáticas:** dentro de `C:\folkcost\backend`, ejecuta `php artisan test` (son **55 pruebas**).
 
 **Recordarme:** si al ingresar se deja marcada la casilla, la sesión sigue abierta aunque cierres el navegador.

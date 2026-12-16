@@ -208,7 +208,8 @@ class PedidoController extends Controller
     public function anularPago(Pedido $pedido, Pago $pago): JsonResponse
     {
         abort_unless($pago->pedido_id === $pedido->id, 404);
-        abort_if(in_array($pedido->estado, ['entregado', 'devuelto'], true), 422, 'No se pueden anular cobros de un pedido ya entregado.');
+        // En un pedido entregado o devuelto solo se puede anular el cobro del recargo por atraso
+        abort_if(in_array($pedido->estado, ['entregado', 'devuelto'], true) && $pago->tipo !== 'recargo', 422, 'No se pueden anular cobros de un pedido ya entregado.');
         abort_if($pedido->estado !== 'pendiente' && $pedido->total_pagado - $pago->monto < $pedido->adelanto_requerido, 422,
             'Este cobro es el adelanto de la reserva. Para anularlo, primero cancela el pedido.');
         $pagadoAntes = (float) $pedido->total_pagado;

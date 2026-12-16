@@ -62,6 +62,8 @@ export default function CotizacionDetalle() {
   if (error || !c) return <ErrorCarga mensaje={error || "Cotización no encontrada."} reintentar={recargar} />
 
   const k = vista ?? c.calculo
+  // Cotización ya enviada cuyo total cambiaría con los precios de hoy (se avisa para no confundir)
+  const cambioPrecios = Boolean(vista && c.estado === "enviada" && Math.abs(vista.monto_total - c.calculo.monto_total) >= 0.01)
   const est = ESTADO_COTIZACION[c.estado]
 
   const validar = () => {
@@ -168,7 +170,12 @@ export default function CotizacionDetalle() {
 
           {!!c.colores?.length && <Tarjeta titulo="Telas y colores elegidos por el cliente"><DisenoElegido colores={c.colores} /></Tarjeta>}
 
-          <Tarjeta titulo="Materiales por prenda (precios actuales)" sinPadding>
+          <Tarjeta titulo={vista ? "Materiales por prenda (precios de hoy)" : "Materiales por prenda (precios de la cotización)"} sinPadding>
+            {cambioPrecios && (
+              <p className="border-b border-amber-200 bg-amber-50 px-5 py-2.5 text-xs text-amber-800">
+                Los precios de los materiales cambiaron desde que se envió: el cliente tiene <b>{bs(c.calculo.monto_total)}</b>. Si vuelves a enviar la cotización, verá <b>{bs(vista!.monto_total)}</b>.
+              </p>
+            )}
             <Tabla>
               <thead><tr><th className={th}>Componente</th><th className={th}>Material</th><th className={`${th} text-right`}>Cantidad</th><th className={`${th} text-right`}>Precio</th><th className={`${th} text-right`}>Subtotal</th></tr></thead>
               <tbody className="divide-y divide-gray-100">

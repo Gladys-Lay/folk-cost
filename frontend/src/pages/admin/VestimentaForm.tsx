@@ -115,18 +115,15 @@ export default function VestimentaForm() {
     const tallasCat = f.tipo === "Niño" ? ["4", "6", "8", "10", "12", "14"] : ["S", "M", "L", "XL"]
     datos.append("recargo_tallas", JSON.stringify(Object.fromEntries(tallasCat.filter((t) => Number(recargos[t]) > 0).map((t) => [t, Number(recargos[t])]))))
     datos.append("receta", JSON.stringify(receta.map(({ tipo: _tipo, ...r }) => ({ ...r, material_id: Number(r.material_id), cantidad: Number(r.cantidad) }))))
+    // Precios de material corregidos en la receta: se guardan junto con el traje, en la misma operación
+    const cambiados = Object.fromEntries(Object.entries(precios).filter(([idMat, v]) => receta.some((r) => r.material_id === idMat) && Number(v) !== porId.get(idMat)?.precio_unitario).map(([k, v]) => [k, Number(v)]))
+    if (Object.keys(cambiados).length) datos.append("precios_materiales", JSON.stringify(cambiados))
     if (foto) datos.append("imagen", foto)
     if (quitarFoto) datos.append("quitar_imagen", "1")
     if (editando) datos.append("_method", "PUT")
 
     setGuardando(true)
     try {
-      // Primero los precios de material que cambió el administrador (valen para todos los trajes que los usan)
-      for (const [idMat, valor] of Object.entries(precios)) {
-        if (Number(valor) !== porId.get(idMat)?.precio_unitario) {
-          await api(`/admin/materiales/${idMat}/precio`, { method: "PATCH", body: { precio_unitario: Number(valor) } })
-        }
-      }
       await api(editando ? `/admin/vestimentas/${id}` : "/admin/vestimentas", { method: "POST", body: datos })
       avisar(editando ? "Vestimenta actualizada." : "Vestimenta creada.")
       navegar("/admin/vestimentas")

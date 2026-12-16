@@ -69,7 +69,7 @@
   <table>
     <tr><th>Fecha</th><th>Concepto</th><th>Método</th><th class="der">Monto</th></tr>
     @foreach ($r['pagos'] as $p)
-      <tr><td>{{ \Illuminate\Support\Carbon::parse($p['fecha'])->format('d/m/Y') }}</td><td>{{ ['adelanto' => 'Adelanto', 'saldo' => 'Saldo', 'otro' => 'Otro'][$p['tipo']] ?? $p['tipo'] }}</td><td>{{ ['qr' => 'Pago QR', 'efectivo' => 'Efectivo', 'transferencia' => 'Transferencia'][$p['metodo']] ?? $p['metodo'] }}</td><td class="der">Bs {{ number_format($p['monto'], 0, ',', '.') }}</td></tr>
+      <tr><td>{{ \Illuminate\Support\Carbon::parse($p['fecha'])->format('d/m/Y') }}</td><td>{{ ['adelanto' => 'Adelanto', 'saldo' => 'Saldo', 'recargo' => 'Recargo por atraso', 'otro' => 'Otro'][$p['tipo']] ?? $p['tipo'] }}</td><td>{{ ['qr' => 'Pago QR', 'efectivo' => 'Efectivo', 'transferencia' => 'Transferencia'][$p['metodo']] ?? $p['metodo'] }}</td><td class="der">Bs {{ number_format($p['monto'], 0, ',', '.') }}</td></tr>
     @endforeach
     <tr class="total"><td colspan="3" class="der">Pagado</td><td class="der">Bs {{ number_format($r['total_pagado'], 0, ',', '.') }}</td></tr>
     <tr class="total"><td colspan="3" class="der">Saldo por pagar</td><td class="der" style="color:#b91c1c">Bs {{ number_format($r['saldo'], 0, ',', '.') }}</td></tr>

@@ -15,11 +15,13 @@ export default function MaterialModal({ material, abierto, alCerrar, alGuardar }
   const [errores, setErrores] = useState<Errores>({})
   const [guardando, setGuardando] = useState(false)
   const [queda, setQueda] = useState("")
+  const [afectados, setAfectados] = useState<string[] | null>(null)
   const [motivoStock, setMotivoStock] = useState("")
 
   useEffect(() => {
     setErrores({})
     setQueda(material ? String(Number(material.stock)) : "")
+    setAfectados(null)
     setMotivoStock("")
     setF(material ? { nombre: material.nombre, categoria: material.categoria, unidad: material.unidad, precio_unitario: String(material.precio_unitario), stock: String(material.stock), stock_minimo: String(material.stock_minimo), activo: material.activo, colores: material.colores ?? TONOS.map((t) => t.id) } : vacio)
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -43,14 +45,11 @@ export default function MaterialModal({ material, abierto, alCerrar, alGuardar }
     const cuerpo = { ...resto, colores: f.categoria === "Tela" ? (f.colores.length === TONOS.length ? null : f.colores) : null, precio_unitario: Number(f.precio_unitario), stock_minimo: Number(f.stock_minimo), ...(material ? {} : { stock: Number(stock) }) }
     setGuardando(true)
     try {
-      let m = await api<Material>(material ? `/admin/materiales/${material.id}` : "/admin/materiales", { method: material ? "PUT" : "POST", body: cuerpo })
-      // Si cambió lo que queda, se registra como ajuste (conteo físico) en el kardex
-      if (material && cambioStock) {
-        const r = await api<{ material: Material }>(`/admin/materiales/${material.id}/movimientos`, {
-          method: "POST", body: { tipo: "ajuste", cantidad: Number(queda), motivo: motivoStock.trim() || "Conteo físico (desde Editar material)" },
-        })
-        m = r.material
-      }
+      // «¿Cuánto queda?» viaja en la misma petición: el servidor guarda el material y el ajuste del kardex juntos
+      const m = await api<Material>(material ? `/admin/materiales/${material.id}` : "/admin/materiales", {
+        method: material ? "PUT" : "POST",
+        body: material && cambioStock ? { ...cuerpo, stock_contado: Number(queda), motivo_ajuste: motivoStock.trim() || null } : cuerpo,
+      })
       alGuardar(m)
     } catch (err) {
       setErrores(err instanceof ApiError ? { ...err.errores, general: Object.keys(err.errores).length ? "" : err.message } : { general: mensajeDe(err) })
@@ -93,18 +92,31 @@ export default function MaterialModal({ material, abierto, alCerrar, alGuardar }
           <p className="text-sm font-semibold text-noche-900">Estado y existencias</p>
           <div className="mt-3 grid grid-cols-2 gap-3">
             <Campo etiqueta="Estado" ayuda={f.activo ? "Se puede usar en trajes y personalización" : "No aparece para trajes nuevos ni para el cliente"}>
-              <Selector value={f.activo ? "1" : "0"} onChange={(e) => setF({ ...f, activo: e.target.value === "1" })}>
+              <Selector value={f.activo ? "1" : "0"} onChange={(e) => {
+                const activo = e.target.value === "1"
+                setF({ ...f, activo })
+                // Al deshabilitar, se consulta qué trajes visibles usan este material en su receta
+                if (!activo && material && afectados === null) {
+                  api<{ trajes_afectados: string[] }>(`/admin/materiales/${material.id}`).then((r) => setAfectados(r.trajes_afectados)).catch(() => setAfectados([]))
+                }
+              }}>
                 <option value="1">Habilitado</option>
                 <option value="0">Deshabilitado</option>
               </Selector>
             </Campo>
             {material && (
-              <Campo etiqueta={`¿Cuánto queda? (${f.unidad})`} error={errores.queda}
+              <Campo etiqueta={`¿Cuánto queda? (${f.unidad})`} error={errores.queda || errores.stock_contado}
                 ayuda={Number(queda) <= Number(f.stock_minimo) && queda !== "" ? "Está en el mínimo o debajo: stock bajo" : `Mínimo: ${f.stock_minimo || 0} ${f.unidad}`}>
                 <Entrada type="number" step="0.01" min="0" value={queda} onChange={(e) => setQueda(e.target.value)} error={errores.queda} />
               </Campo>
             )}
           </div>
+          {!f.activo && material?.activo && afectados && afectados.length > 0 && (
+            <div className="mt-3 rounded-lg bg-red-50 px-3 py-2 text-xs text-red-700">
+              <p><b>Se usa en {afectados.length} traje(s) del catálogo:</b> {afectados.join(", ")}.</p>
+              <p className="mt-1">Mientras esté deshabilitado, esos trajes <b>no se podrán cotizar</b>. Cambia este material en su receta o vuelve a habilitarlo.</p>
+            </div>
+          )}
           {cambioStock && (
             <div className="mt-3 space-y-2">
               <p className="rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800">

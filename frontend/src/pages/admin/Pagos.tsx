@@ -10,7 +10,7 @@ interface PagoQr {
   id: number
   monto: number
   metodo: "efectivo" | "transferencia" | "qr"
-  tipo: "adelanto" | "saldo" | "otro"
+  tipo: "adelanto" | "saldo" | "recargo" | "otro"
   referencia: string | null
   fecha_pago: string
   created_at: string

@@ -32,6 +32,9 @@ class MaterialRequest extends FormRequest
             'stock' => [$creando ? 'required' : 'prohibited', 'numeric', 'min:0', 'max:1000000'],
             'stock_minimo' => ['required', 'numeric', 'min:0', 'max:1000000'],
             'activo' => ['sometimes', 'boolean'],
+            // «¿Cuánto queda?» al editar: se guarda como ajuste en el kardex
+            'stock_contado' => [$creando ? 'prohibited' : 'nullable', 'numeric', 'min:0', 'max:1000000'],
+            'motivo_ajuste' => ['nullable', 'string', 'max:255'],
             // Tonos en que el taller consigue la tela (null = todos). Solo para telas.
             'colores' => ['sometimes', 'nullable', 'array'],
             'colores.*' => ['string', Rule::in(array_column(config('folkcost.tonos'), 'id'))],

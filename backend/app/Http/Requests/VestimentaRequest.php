@@ -15,6 +15,9 @@ class VestimentaRequest extends FormRequest
         if (is_string($this->input('receta'))) {
             $this->merge(['receta' => json_decode($this->input('receta'), true) ?? 'invalido']);
         }
+        if (is_string($this->input('precios_materiales'))) {
+            $this->merge(['precios_materiales' => json_decode($this->input('precios_materiales'), true) ?? 'invalido']);
+        }
         if (is_string($this->input('recargo_tallas'))) {
             $this->merge(['recargo_tallas' => json_decode($this->input('recargo_tallas'), true) ?? 'invalido']);
         }
@@ -58,6 +61,9 @@ class VestimentaRequest extends FormRequest
             'receta.*.componente' => ['required', 'string', 'max:60'],
             'receta.*.cantidad' => ['required', 'integer', 'min:1', 'max:10000'],
             'receta.*.personalizable' => ['sometimes', 'boolean'],
+            // Precios de material corregidos en la receta (id => precio); se guardan junto con el traje
+            'precios_materiales' => ['sometimes', 'array', 'max:30'],
+            'precios_materiales.*' => ['numeric', 'gt:0', 'max:100000'],
         ];
     }
 
@@ -78,6 +84,8 @@ class VestimentaRequest extends FormRequest
     public function messages(): array
     {
         return [
+            'precios_materiales.*.gt' => 'El precio del material debe ser mayor a 0.',
+            'precios_materiales.*.numeric' => 'El precio del material debe ser un número.',
             'receta.*.cantidad.integer' => 'La cantidad debe ser un número entero, sin decimales.',
             'receta.*.cantidad.min' => 'La cantidad debe ser 1 o más.',
             'receta.required' => 'Agrega al menos un material a la vestimenta.',

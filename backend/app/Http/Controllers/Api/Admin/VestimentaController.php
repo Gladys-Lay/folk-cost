@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Http\Requests\VestimentaRequest;
+use App\Models\Material;
 use App\Models\Vestimenta;
 use App\Services\Cotizador;
 use Illuminate\Http\JsonResponse;
@@ -49,11 +50,12 @@ class VestimentaController extends Controller
     public function store(VestimentaRequest $request): JsonResponse
     {
         $vestimenta = DB::transaction(function () use ($request) {
-            $datos = $request->safe()->except(['receta', 'imagen', 'quitar_imagen']);
+            $datos = $request->safe()->except(['receta', 'imagen', 'quitar_imagen', 'precios_materiales']);
             if ($request->hasFile('imagen')) {
                 $datos['imagen'] = $request->file('imagen')->store('vestimentas', 'public');
             }
             $vestimenta = Vestimenta::create($datos);
+            $this->guardarPrecios($request->validated('precios_materiales') ?? []);
             $this->guardarReceta($vestimenta, $request->validated('receta'));
 
             return $vestimenta;
@@ -66,7 +68,7 @@ class VestimentaController extends Controller
     public function update(VestimentaRequest $request, Vestimenta $vestimenta): JsonResponse
     {
         DB::transaction(function () use ($request, $vestimenta) {
-            $datos = $request->safe()->except(['receta', 'imagen', 'quitar_imagen']);
+            $datos = $request->safe()->except(['receta', 'imagen', 'quitar_imagen', 'precios_materiales']);
 
             if ($request->hasFile('imagen') || $request->boolean('quitar_imagen')) {
                 if ($vestimenta->imagen) {
@@ -76,6 +78,7 @@ class VestimentaController extends Controller
             }
 
             $vestimenta->update($datos);
+            $this->guardarPrecios($request->validated('precios_materiales') ?? []);
             $this->guardarReceta($vestimenta, $request->validated('receta'));
         });
 
@@ -95,6 +98,14 @@ class VestimentaController extends Controller
         $vestimenta->delete();
 
         return response()->json(['message' => 'Vestimenta eliminada.']);
+    }
+
+    /** Precios de material corregidos desde la receta (valen para todos los trajes que usan ese material). */
+    private function guardarPrecios(array $precios): void
+    {
+        foreach ($precios as $id => $precio) {
+            Material::whereKey((int) $id)->update(['precio_unitario' => round((float) $precio, 2)]);
+        }
     }
 
     private function guardarReceta(Vestimenta $vestimenta, array $receta): void

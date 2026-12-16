@@ -149,7 +149,8 @@ export default function PedidoDetalle() {
     }
   }
 
-  const puedePagar = !["cancelado", "devuelto"].includes(p.estado) && p.saldo > 0
+  // En un pedido devuelto solo queda por cobrar el recargo por atraso (si hubo)
+  const puedePagar = p.estado !== "cancelado" && p.saldo > 0
 
   const confirmarCorreccion = async () => {
     if (!estadoCorrecto) return setErrorCambio("Elige cuál es el estado correcto del pedido.")
@@ -202,7 +203,7 @@ export default function PedidoDetalle() {
           ))}
           {p.correccion && <Boton variante="secundario" onClick={() => { setCorregir(true); setErrorCambio(""); setEstadoCorrecto(p.correccion ?? "") }}>Corregir estado</Boton>}
           <Link to={`/admin/pedidos/${p.id}/recibo`} className="inline-flex items-center rounded-lg px-3 py-2 text-sm font-medium text-gray-700 ring-1 ring-inset ring-gray-200 hover:bg-gray-50">Imprimir recibo</Link>
-          {puedePagar && <Boton variante={esAdelanto ? "primario" : "secundario"} onClick={() => { setPagoAbierto(true); setErroresPago({}); if (esAdelanto) setPago({ ...pago, monto: String(minimo) }) }}>{esAdelanto ? "Registrar adelanto y reservar" : "Registrar cobro"}</Boton>}
+          {puedePagar && <Boton variante={esAdelanto ? "primario" : "secundario"} onClick={() => { setPagoAbierto(true); setErroresPago({}); if (esAdelanto) setPago({ ...pago, monto: String(minimo) }) }}>{esAdelanto ? "Registrar adelanto y reservar" : p.estado === "devuelto" ? "Cobrar recargo por atraso" : "Registrar cobro"}</Boton>}
         </>}
       />
 
@@ -334,7 +335,7 @@ export default function PedidoDetalle() {
                     <p className="tabular-nums font-medium">{bs(pg.monto)} <span className="text-xs font-normal text-gray-500">· {TIPOS_PAGO[pg.tipo]}</span></p>
                     <p className="text-xs text-gray-500">{fecha(pg.fecha_pago)} · {METODOS[pg.metodo]}{pg.referencia ? ` · ${pg.referencia}` : ""}{pg.registrado_por ? ` · ${pg.registrado_por.name}` : ""}</p>
                   </div>
-                  {!["entregado", "devuelto"].includes(p.estado) && <button onClick={() => anularPago(pg.id)} className="text-xs text-gray-400 hover:text-red-600">Anular</button>}
+                  {(!["entregado", "devuelto"].includes(p.estado) || pg.tipo === "recargo") && <button onClick={() => anularPago(pg.id)} className="text-xs text-gray-400 hover:text-red-600">Anular</button>}
                 </li>
               )) : <li className="py-3 text-gray-500">Sin cobros. Falta el adelanto de reserva.</li>}
             </ul>
@@ -402,6 +403,16 @@ export default function PedidoDetalle() {
           </Selector>
         </Campo>
         {estadoCorrecto && <p className="mt-2 rounded-lg bg-lienzo px-3 py-2 text-xs text-gray-600">{AYUDA_CORRECCION[estadoCorrecto] ?? ""}</p>}
+        {/* Avisos antes de corregir: recargo ya cobrado (no se permite) y garantía ya devuelta al cliente */}
+        {p.estado === "devuelto" && Number(p.recargo_atraso ?? 0) > 0 && p.total_pagado > p.monto_total && (
+          <p className="mt-2 rounded-lg bg-red-50 px-3 py-2 text-xs text-red-700">Ya se cobró el recargo por atraso. Primero anula ese cobro en «Cobros y adelanto»; si no, el saldo quedaría negativo.</p>
+        )}
+        {p.estado === "devuelto" && p.garantia?.devuelta && (
+          <p className="mt-2 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800">
+            La garantía figura como devuelta al cliente{p.garantia.monto_efectivo > 0 ? ` (incluye ${bs(p.garantia.monto_efectivo)} en efectivo)` : ""}.
+            Al corregir vuelve a quedar «en custodia del taller»: si ya se la entregaste, pídesela otra vez.
+          </p>
+        )}
         <Campo etiqueta="Motivo (obligatorio)" className="mt-4"><AreaTexto value={motivo} maxLength={255} onChange={(e) => setMotivo(e.target.value)} placeholder="Ej. Se marcó entregado por error, el grupo recoge mañana." /></Campo>
         {errorCambio && <div className="mt-3"><Alerta>{errorCambio}</Alerta></div>}
       </Modal>

@@ -16,7 +16,7 @@ class MaterialController extends Controller
     public function index(Request $request): JsonResponse
     {
         return response()->json(
-            Material::withCount('vestimentas')
+            Material::withCount(Material::conteoTrajes())
                 ->when($request->categoria, fn ($q, $c) => $q->where('categoria', $c))
                 ->when($request->q, fn ($q, $t) => $q->whereRaw('lower(nombre) like ?', ['%'.mb_strtolower($t).'%']))
                 ->when($request->boolean('stock_bajo'), fn ($q) => $q->whereColumn('stock', '<=', 'stock_minimo'))
@@ -46,17 +46,29 @@ class MaterialController extends Controller
     public function show(Material $material): JsonResponse
     {
         return response()->json([
-            'material' => $material->loadCount('vestimentas'),
-            'vestimentas' => $material->vestimentas()->get(['vestimentas.id', 'vestimentas.nombre']),
+            'material' => $material->loadCount(Material::conteoTrajes()),
+            'vestimentas' => $material->vestimentas()->orderBy('vestimentas.nombre')->get(['vestimentas.id', 'vestimentas.nombre'])->unique('id')->values(),
+            'trajes_afectados' => $material->trajesAfectados(),
             'movimientos' => $material->movimientos()->with(['usuario:id,name', 'pedido:id,codigo'])->latest()->latest('id')->limit(200)->get(),
         ]);
     }
 
+    /**
+     * Edita el material. Si viene «stock_contado» (¿Cuánto queda?), en la MISMA transacción se registra
+     * un ajuste en el kardex: o se guarda todo o no se guarda nada.
+     */
     public function update(MaterialRequest $request, Material $material): JsonResponse
     {
-        $material->update($request->validated());
+        $datos = $request->validated();
+        DB::transaction(function () use ($datos, $material, $request) {
+            $material->update(collect($datos)->except(['stock_contado', 'motivo_ajuste'])->all());
+            if (array_key_exists('stock_contado', $datos) && $datos['stock_contado'] !== null) {
+                $material->moverStock('ajuste', (float) $datos['stock_contado'], $request->user(),
+                    trim((string) ($datos['motivo_ajuste'] ?? '')) ?: 'Conteo físico (desde Editar material)');
+            }
+        });
 
-        return response()->json($material);
+        return response()->json($material->fresh()->loadCount(Material::conteoTrajes()));
     }
 
     public function destroy(Material $material): JsonResponse
@@ -73,24 +85,7 @@ class MaterialController extends Controller
     {
         $datos = $request->validated();
 
-        $movimiento = DB::transaction(function () use ($datos, $material, $request) {
-            $material = Material::lockForUpdate()->findOrFail($material->id);
-            $nuevo = match ($datos['tipo']) {
-                'entrada' => $material->stock + $datos['cantidad'],
-                'salida' => $material->stock - $datos['cantidad'],
-                'ajuste' => (float) $datos['cantidad'],
-            };
-
-            abort_if($nuevo < 0, 422, "La salida es mayor que el stock disponible ({$material->stock} {$material->unidad}).");
-
-            $cantidad = $datos['tipo'] === 'ajuste' ? abs($nuevo - $material->stock) : $datos['cantidad'];
-            $material->update(['stock' => round($nuevo, 2)]);
-
-            return MovimientoInventario::create([
-                'material_id' => $material->id, 'user_id' => $request->user()->id, 'tipo' => $datos['tipo'],
-                'cantidad' => round($cantidad, 2), 'stock_resultante' => round($nuevo, 2), 'motivo' => $datos['motivo'],
-            ]);
-        });
+        $movimiento = DB::transaction(fn () => $material->moverStock($datos['tipo'], (float) $datos['cantidad'], $request->user(), $datos['motivo']));
 
         return response()->json(['message' => 'Movimiento registrado.', 'movimiento' => $movimiento, 'material' => $material->fresh()], 201);
     }
@@ -104,6 +99,6 @@ class MaterialController extends Controller
         );
         $material->update($datos);
 
-        return $material->loadCount('vestimentas');
+        return $material->loadCount(Material::conteoTrajes());
     }
 }

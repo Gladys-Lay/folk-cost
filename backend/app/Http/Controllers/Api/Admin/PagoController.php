@@ -21,7 +21,7 @@ class PagoController extends Controller
             'desde' => ['nullable', 'date'],
             'hasta' => ['nullable', 'date', 'after_or_equal:desde'],
             'q' => ['nullable', 'string', 'max:80'],
-            'tipo' => ['nullable', 'in:adelanto,saldo,otro'],
+            'tipo' => ['nullable', 'in:adelanto,saldo,recargo,otro'],
             'metodo' => ['nullable', 'in:efectivo,transferencia,qr'],
             'servicio' => ['nullable', 'in:alquiler,confeccion'],
         ]);

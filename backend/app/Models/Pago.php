@@ -11,7 +11,7 @@ class Pago extends Model
 
     public const METODOS = ['efectivo', 'transferencia', 'qr'];
 
-    public const TIPOS = ['adelanto' => 'Adelanto (reserva)', 'saldo' => 'Saldo', 'otro' => 'Otro'];
+    public const TIPOS = ['adelanto' => 'Adelanto (reserva)', 'saldo' => 'Saldo', 'recargo' => 'Recargo por atraso', 'otro' => 'Otro'];
 
     protected $fillable = ['pedido_id', 'user_id', 'tipo', 'monto', 'metodo', 'referencia', 'fecha_pago'];
 

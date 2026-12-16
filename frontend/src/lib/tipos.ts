@@ -127,7 +127,7 @@ export interface Prenda {
 
 export interface Pago {
   id: number
-  tipo: "adelanto" | "saldo" | "otro"
+  tipo: "adelanto" | "saldo" | "recargo" | "otro"
   monto: number
   metodo: string
   referencia: string | null
