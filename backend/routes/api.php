@@ -98,6 +98,7 @@ Route::middleware(['auth:sanctum', 'actividad', 'rol:admin'])->prefix('admin')->
     Route::apiResource('danzas', DanzaController::class)->except('show');
     Route::apiResource('materiales', MaterialController::class)->parameters(['materiales' => 'material']);
     Route::post('materiales/{material}/movimientos', [MaterialController::class, 'movimiento']);
+    Route::patch('materiales/{material}/precio', [MaterialController::class, 'precio']);
     Route::apiResource('vestimentas', VestimentaController::class);
     Route::post('vestimentas/{vestimenta}/fotos', [VestimentaController::class, 'subirFotos']);
     Route::delete('vestimentas/{vestimenta}/fotos/{foto}', [VestimentaController::class, 'borrarFoto']);

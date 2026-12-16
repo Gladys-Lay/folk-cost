@@ -207,6 +207,10 @@ Folk Cost es la web de **un solo negocio** (un taller de la zona Los Andes, La P
 - **Confección sin dibujo 2D:** el paso se llama «2. Elige telas y colores» y muestra la **foto del traje** (girar, acercar, centrar). Mi cotización y el panel del taller muestran las telas con un círculo del color elegido.
 - **Banco simulado con interruptor** (`BANCO_DEMO`) y `APP_DEBUG=false` por defecto.
 - Los alquileres de ejemplo con garantías ya no se cargan desde una migración: están en `GarantiasDemoSeeder` (se cargan con `php artisan db:seed`).
+- **Corregir estado** con desplegable (Entregado, Reservado…) que regresa uno o dos pasos; **recibos con botón «Volver»**.
+- **Receta del traje** en una tabla ordenada: componente, tipo, material, **precio editable** (cambia el precio del material), cantidad y subtotal; los accesorios (Botas) solo muestran sus materiales.
+- **Materiales:** estado Habilitado/Deshabilitado y «¿Cuánto queda?» (se registra como ajuste en el kardex).
+- **Diseño adaptable (responsive):** en el celular las tablas se ven como tarjetas; formularios y columnas sin espacios vacíos; carrusel de inicio más grande.
 
 ### Otras funciones
 
@@ -221,6 +225,6 @@ Folk Cost es la web de **un solo negocio** (un taller de la zona Los Andes, La P
 
 **Validaciones:** se revisan en el navegador y otra vez en el servidor, con mensajes en español.
 
-**Pruebas automáticas:** dentro de `C:\folkcost\backend`, ejecuta `php artisan test` (son **50 pruebas**).
+**Pruebas automáticas:** dentro de `C:\folkcost\backend`, ejecuta `php artisan test` (son **52 pruebas**).
 
 **Recordarme:** si al ingresar se deja marcada la casilla, la sesión sigue abierta aunque cierres el navegador.

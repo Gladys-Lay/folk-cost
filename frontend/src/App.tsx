@@ -118,7 +118,7 @@ export default function App() {
               <Route path="reportes" element={<Reportes />} />
               <Route path="accesos" element={<Accesos />} />
               <Route path="prendas" element={<Prendas />} />
-              <Route path="cuenta" element={<div className="max-w-3xl"><MiCuenta /></div>} />
+              <Route path="cuenta" element={<MiCuenta />} />
             </Route>
           </Routes>
         </AvisosProvider>

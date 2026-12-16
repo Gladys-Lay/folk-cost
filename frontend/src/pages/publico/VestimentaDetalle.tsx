@@ -180,11 +180,11 @@ export default function VestimentaDetalle() {
                   <div className="elevar rounded-2xl border border-gray-200 bg-white p-5">
                     <p className="font-serif text-lg font-bold text-noche-900">Tallas disponibles</p>
                     <p className="text-xs text-gray-500">{elegida?.nombre ?? "Salida elegida"} · prendas listas para alquilar</p>
-                    <div className="mt-3 flex flex-wrap gap-2">
+                    <div className={`mt-3 grid gap-2 ${Object.keys(elegida?.tallas ?? {}).length > 4 ? "grid-cols-3" : "grid-cols-4"}`}>
                       {Object.entries(elegida?.tallas ?? {}).length === 0
-                        ? <p className="text-sm text-gray-500">Por ahora no hay prendas en esta salida.</p>
+                        ? <p className="col-span-full text-sm text-gray-500">Por ahora no hay prendas en esta salida.</p>
                         : Object.entries(elegida?.tallas ?? {}).map(([t, n]) => (
-                          <span key={t} className="flex flex-col items-center rounded-xl bg-marca-50 px-3.5 py-2 ring-1 ring-marca-200">
+                          <span key={t} className="flex flex-col items-center rounded-xl bg-marca-50 px-1 py-2 ring-1 ring-marca-200">
                             <span className="text-base font-bold text-noche-900">{t}</span>
                             <span className="text-[11px] text-gray-600">{n} {n === 1 ? "prenda" : "prendas"}</span>
                           </span>

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type FormEvent } from "react"
-import { useNavigate, useParams } from "react-router-dom"
+import { Link, useNavigate, useParams } from "react-router-dom"
 import { api, ApiError, mensajeDe } from "../../lib/api"
 import { bs, hoyISO, soloEnteros } from "../../lib/formato"
 import type { Danza, Material, Vestimenta } from "../../lib/tipos"
@@ -56,7 +56,10 @@ export default function VestimentaForm() {
   }, [actual])
 
   const porId = useMemo(() => new Map((materiales ?? []).map((m) => [String(m.id), m])), [materiales])
-  const costoMateriales = receta.reduce((s, r) => s + (porId.get(r.material_id)?.precio_unitario ?? 0) * (Number(r.cantidad) || 0), 0)
+  // Precios editados en la receta (material_id → texto); se guardan en el material al pulsar «Guardar cambios»
+  const [precios, setPrecios] = useState<Record<string, string>>({})
+  const precioDe = (id: string) => (precios[id] !== undefined ? Number(precios[id]) || 0 : porId.get(id)?.precio_unitario ?? 0)
+  const costoMateriales = receta.reduce((s, r) => s + precioDe(r.material_id) * (Number(r.cantidad) || 0), 0)
   const manoObra = Number(f.costo_mano_obra) || 0
   const precio = (costoMateriales + manoObra) * (1 + FACTOR[f.complejidad as keyof typeof FACTOR])
   const vistaPrevia = useMemo(() => (foto ? URL.createObjectURL(foto) : null), [foto])
@@ -101,6 +104,8 @@ export default function VestimentaForm() {
       usados.add(r.material_id)
       if (!r.componente.trim()) errs[`receta.${i}.componente`] = "Indica el componente."
       if (!(Number(r.cantidad) >= 1) || !Number.isInteger(Number(r.cantidad))) errs[`receta.${i}.cantidad`] = "Número entero, 1 o más."
+      const pr = precios[r.material_id]
+      if (pr !== undefined && !(Number(pr) > 0 && Number(pr) <= 100000)) errs[`receta.${i}.precio`] = "Precio mayor a 0."
     })
     setErrores(errs)
     if (Object.keys(errs).length) return
@@ -116,6 +121,12 @@ export default function VestimentaForm() {
 
     setGuardando(true)
     try {
+      // Primero los precios de material que cambió el administrador (valen para todos los trajes que los usan)
+      for (const [idMat, valor] of Object.entries(precios)) {
+        if (Number(valor) !== porId.get(idMat)?.precio_unitario) {
+          await api(`/admin/materiales/${idMat}/precio`, { method: "PATCH", body: { precio_unitario: Number(valor) } })
+        }
+      }
       await api(editando ? `/admin/vestimentas/${id}` : "/admin/vestimentas", { method: "POST", body: datos })
       avisar(editando ? "Vestimenta actualizada." : "Vestimenta creada.")
       navegar("/admin/vestimentas")
@@ -185,10 +196,10 @@ export default function VestimentaForm() {
           <Tarjeta titulo="Precios de alquiler">
             <div className="grid gap-5 xl:grid-cols-5">
               <div className="rounded-xl border border-marca-100 bg-marca-50 p-4 xl:col-span-3">
-                  <p className="text-sm font-semibold text-noche-900">Precio de alquiler por prenda y por evento</p>
+                  <p className="text-sm font-semibold text-noche-900">Precio de alquiler por prenda y por evento (Bs)</p>
                   <p className="text-xs text-gray-600">Al escribir la 1ra salida se sugieren la 2da (80 %) y la 3ra o más (60 %). Puedes cambiarlas.</p>
                   <div className="mt-3 grid gap-3 sm:grid-cols-3">
-                    <Campo etiqueta="1ra salida (estreno), Bs" error={errores.precio_salida_1}>
+                    <Campo etiqueta="1ra (estreno)" error={errores.precio_salida_1}>
                       <Entrada type="number" min={1} step="1" inputMode="numeric" onKeyDown={soloEnteros} value={f.precio_salida_1} error={errores.precio_salida_1}
                         onChange={(e) => {
                           const v = e.target.value
@@ -196,10 +207,10 @@ export default function VestimentaForm() {
                           setF({ ...f, precio_salida_1: v, ...(n > 0 ? { precio_salida_2: String(Math.round(n * 0.8)), precio_salida_3: String(Math.round(n * 0.6)) } : {}) })
                         }} />
                     </Campo>
-                    <Campo etiqueta="2da salida, Bs" error={errores.precio_salida_2}>
+                    <Campo etiqueta="2da salida" error={errores.precio_salida_2}>
                       <Entrada type="number" min={1} step="1" inputMode="numeric" onKeyDown={soloEnteros} value={f.precio_salida_2} onChange={(e) => setF({ ...f, precio_salida_2: e.target.value })} error={errores.precio_salida_2} />
                     </Campo>
-                    <Campo etiqueta="3ra salida o más, Bs" error={errores.precio_salida_3}>
+                    <Campo etiqueta="3ra o más" error={errores.precio_salida_3}>
                       <Entrada type="number" min={1} step="1" inputMode="numeric" onKeyDown={soloEnteros} value={f.precio_salida_3} onChange={(e) => setF({ ...f, precio_salida_3: e.target.value })} error={errores.precio_salida_3} />
                     </Campo>
                   </div>
@@ -215,82 +226,34 @@ export default function VestimentaForm() {
                   </div>
                   {errores.recargo_tallas && <p className="mt-1 text-xs text-red-600">{errores.recargo_tallas}</p>}
               </div>
-              <div className="grid content-start gap-3 rounded-xl border border-red-100 bg-red-50/50 p-4 sm:grid-cols-3 xl:col-span-2 xl:grid-cols-2">
-                  <p className="text-sm font-semibold text-noche-900 sm:col-span-3 xl:col-span-2">Oferta (descuento en el alquiler)</p>
-                  <Campo etiqueta="Descuento %" error={errores.oferta} ayuda="0 = sin oferta">
-                    <Entrada inputMode="numeric" value={f.oferta} onKeyDown={soloEnteros} onChange={(e) => setF({ ...f, oferta: e.target.value.replace(/\D/g, "").slice(0, 2) })} error={errores.oferta} />
-                  </Campo>
-                  <Campo etiqueta="Hasta (opcional)" error={errores.oferta_hasta} ayuda="Sin fecha: hasta quitarla">
-                    <Entrada type="date" min={hoyISO()} value={f.oferta_hasta} disabled={!Number(f.oferta)} onChange={(e) => setF({ ...f, oferta_hasta: e.target.value })} error={errores.oferta_hasta} />
-                  </Campo>
-                  <Campo etiqueta="Ejemplo 1ra salida">
-                    <p className="py-2 text-sm text-gray-700">{f.precio_salida_1 ? `${bs(Number(f.precio_salida_1))} → ${bs(Math.round(Number(f.precio_salida_1) * (100 - Number(f.oferta || 0)) / 100))}` : "—"}</p>
-                  </Campo>
+              <div className="flex flex-col rounded-xl border border-marca-100 bg-marca-50 p-4 xl:col-span-2">
+                  <p className="text-sm font-semibold text-noche-900">Oferta (descuento en el alquiler)</p>
+                  <p className="text-xs text-gray-600">0 % = sin oferta. Sin fecha, dura hasta que la quites.</p>
+                  <div className="mt-3 grid grid-cols-2 gap-3">
+                    <Campo etiqueta="Descuento %" error={errores.oferta}>
+                      <Entrada inputMode="numeric" value={f.oferta} onKeyDown={soloEnteros} onChange={(e) => setF({ ...f, oferta: e.target.value.replace(/\D/g, "").slice(0, 2) })} error={errores.oferta} />
+                    </Campo>
+                    <Campo etiqueta="Hasta (opcional)" error={errores.oferta_hasta}>
+                      <Entrada type="date" min={hoyISO()} value={f.oferta_hasta} disabled={!Number(f.oferta)} onChange={(e) => setF({ ...f, oferta_hasta: e.target.value })} error={errores.oferta_hasta} />
+                    </Campo>
+                  </div>
+                  {/* Cómo quedan los precios con la oferta: llena el espacio con información útil */}
+                  <dl className="mt-4 divide-y divide-marca-100 rounded-lg border border-marca-100 text-sm">
+                    {([["1ra salida", f.precio_salida_1], ["2da salida", f.precio_salida_2], ["3ra o más", f.precio_salida_3]] as const).map(([n, v]) => {
+                      const base = Number(v) || 0
+                      const final = Math.round(base * (100 - Number(f.oferta || 0)) / 100)
+                      return (
+                        <div key={n} className="flex items-center justify-between px-3 py-1.5">
+                          <dt className="text-gray-600">{n}</dt>
+                          <dd className="tabular-nums">{!base ? "—" : Number(f.oferta) > 0 ? <><span className="mr-1.5 text-xs text-gray-400 line-through">{bs(base)}</span><strong className="text-noche-900">{bs(final)}</strong></> : <strong className="text-noche-900">{bs(base)}</strong>}</dd>
+                        </div>
+                      )
+                    })}
+                  </dl>
               </div>
             </div>
           </Tarjeta>
 
-          <Tarjeta titulo="Materiales para confeccionar una prenda (receta)" acciones={<Boton type="button" variante="secundario" className="py-1.5" onClick={() => setReceta([...receta, { ...FILA_VACIA }])}>+ Agregar material</Boton>}>
-            {errores.receta && <div className="mb-3"><Alerta>{errores.receta}</Alerta></div>}
-            <p className="mb-3 rounded-lg bg-gray-50 px-3 py-2 text-xs text-gray-600">Es la "receta" del traje: qué materiales lleva <strong>una</strong> prenda y cuánto de cada uno. Con esto el sistema calcula el <strong>costo de producción</strong> y el precio de las <strong>cotizaciones de confección</strong>, y descuenta el stock cuando se confecciona. "Personalizable" = el cliente puede cambiar ese material por otro de la misma categoría.</p>
-            <datalist id="componentes-receta">{COMPONENTES.map((c) => <option key={c} value={c} />)}</datalist>
-            <div className="mb-2 hidden grid-cols-12 gap-2 px-3 text-xs font-medium text-gray-500 sm:grid">
-              <span className="col-span-3">Componente</span><span className="col-span-3">Tipo de material</span><span className="col-span-6">Material</span>
-            </div>
-            <div className="space-y-2">
-              {receta.map((r, i) => {
-                const m = porId.get(r.material_id)
-                const accesorio = esAccesorio(r)
-                const subtotal = m ? m.precio_unitario * (Number(r.cantidad) || 0) : 0
-                return (
-                  <div key={i} className="rounded-lg border border-gray-200 p-3">
-                    <div className="grid gap-2 sm:grid-cols-12">
-                      <div className="sm:col-span-3">
-                        <Entrada list="componentes-receta" placeholder="Ej. Chaqueta" maxLength={60} value={r.componente} error={errores[`receta.${i}.componente`]} aria-label="Componente"
-                          onChange={(e) => {
-                            const componente = e.target.value
-                            // Si pasa a ser un accesorio (Botas) y el material no le corresponde, se limpia
-                            const propios = accesoriosDe(componente, lista)
-                            const sigue = !propios.length || propios.some((x) => String(x.id) === r.material_id)
-                            fila(i, { componente, ...(sigue ? {} : { material_id: "" }) })
-                          }} />
-                      </div>
-                      <div className="sm:col-span-3">
-                        {accesorio
-                          ? <p className="flex h-[42px] items-center rounded-lg bg-gray-50 px-3 text-sm text-gray-600 ring-1 ring-inset ring-gray-200">Accesorio</p>
-                          : <Selector value={tipoDe(r)} aria-label="Tipo de material"
-                              onChange={(e) => fila(i, { tipo: e.target.value, ...(m && m.categoria !== e.target.value ? { material_id: "" } : {}) })}>
-                              {TIPOS_PRENDA.map((t) => <option key={t} value={t}>{t}</option>)}
-                            </Selector>}
-                      </div>
-                      <div className="sm:col-span-6">
-                        <Selector value={r.material_id} onChange={(e) => fila(i, { material_id: e.target.value })} error={errores[`receta.${i}.material_id`]} aria-label="Material">
-                          <option value="">{accesorio ? `Elige ${r.componente.toLowerCase()}...` : `Elige ${tipoDe(r).toLowerCase()}...`}</option>
-                          {opcionesDe(r).map((x) => <option key={x.id} value={x.id} disabled={!x.activo}>{x.nombre}{x.activo ? "" : " (deshabilitado)"}</option>)}
-                        </Selector>
-                        {errores[`receta.${i}.material_id`] && <p className="mt-1 text-xs text-red-600">{errores[`receta.${i}.material_id`]}</p>}
-                      </div>
-                    </div>
-                    <div className="mt-2 flex flex-wrap items-center gap-x-5 gap-y-2 border-t border-gray-100 pt-2 text-sm">
-                      <span className="text-gray-500">Precio <strong className="tabular-nums text-noche-900">{m ? bs(m.precio_unitario) : "—"}</strong>{m && <span className="text-xs text-gray-500"> / {m.unidad}</span>}</span>
-                      <label className="flex items-center gap-2 text-gray-500">Cantidad
-                        <span className="w-20 shrink-0"><Entrada type="number" min={1} step={1} inputMode="numeric" placeholder={m ? m.unidad : "0"} value={r.cantidad} onKeyDown={soloEnteros} className="h-9 py-1"
-                          onChange={(e) => fila(i, { cantidad: e.target.value.replace(/[^0-9]/g, "") })} error={errores[`receta.${i}.cantidad`]} aria-label="Cantidad" /></span>
-                      </label>
-                      <span className="text-gray-500">Subtotal <strong className="tabular-nums text-noche-900">{subtotal ? bs(subtotal) : "—"}</strong></span>
-                      <label className="flex items-center gap-2 text-gray-600" title="El cliente puede elegir otro material del mismo tipo">
-                        <input type="checkbox" checked={r.personalizable} onChange={(e) => fila(i, { personalizable: e.target.checked })} className="h-4 w-4 rounded border-gray-300" />
-                        El cliente puede cambiarlo
-                      </label>
-                      <button type="button" onClick={() => setReceta(receta.filter((_, j) => j !== i))} className="ml-auto rounded px-2 py-1 text-xs text-gray-500 hover:bg-red-50 hover:text-red-600" aria-label="Quitar material" title="Quitar">✕ Quitar</button>
-                    </div>
-                    {errores[`receta.${i}.cantidad`] && <p className="mt-1 text-xs text-red-600">{errores[`receta.${i}.cantidad`]}</p>}
-                  </div>
-                )
-              })}
-            </div>
-            <p className="mt-3 text-right text-sm text-gray-600">Materiales por prenda: <strong className="tabular-nums text-noche-900">{bs(costoMateriales)}</strong></p>
-          </Tarjeta>
         </div>
 
         <div className="space-y-6">
@@ -320,8 +283,76 @@ export default function VestimentaForm() {
               <input type="checkbox" checked={f.destacado} onChange={(e) => setF({ ...f, destacado: e.target.checked })} className="rounded border-gray-300" />
               Destacar en la página de inicio
             </label>
-            <Boton type="submit" cargando={guardando} className="mt-4 w-full">{editando ? "Guardar cambios" : "Crear vestimenta"}</Boton>
           </Tarjeta>
+        </div>
+        <div className="lg:col-span-3">
+          <Tarjeta titulo="Materiales para confeccionar una prenda (receta)" acciones={<Boton type="button" variante="secundario" className="py-1.5" onClick={() => setReceta([...receta, { ...FILA_VACIA }])}>+ Agregar material</Boton>}>
+            {errores.receta && <div className="mb-3"><Alerta>{errores.receta}</Alerta></div>}
+            <p className="mb-3 rounded-lg bg-gray-50 px-3 py-2 text-xs text-gray-600">Es la "receta" del traje: qué materiales lleva <strong>una</strong> prenda y cuánto de cada uno. Con esto el sistema calcula el <strong>costo de producción</strong> y el precio de las <strong>cotizaciones de confección</strong>, y descuenta el stock cuando se confecciona. "Pers." = el cliente puede cambiar ese material por otro del mismo tipo. El precio del material se puede corregir aquí mismo.</p>
+            <datalist id="componentes-receta">{COMPONENTES.map((c) => <option key={c} value={c} />)}</datalist>
+            {/* Tabla de la receta: una fila por material, columnas alineadas */}
+            <div className="hidden gap-2 border-b border-gray-200 px-2 pb-2 text-xs font-medium text-gray-500 lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1.3fr)_112px_80px_96px_56px_32px] lg:items-end">
+              <span>Componente</span><span>Tipo</span><span>Material</span><span>Precio (Bs)</span><span>Cant.</span><span className="text-right">Subtotal</span>
+              <span className="text-center" title="El cliente puede cambiar este material">Pers.</span><span />
+            </div>
+            <div className="divide-y divide-gray-100">
+              {receta.map((r, i) => {
+                const m = porId.get(r.material_id)
+                const accesorio = esAccesorio(r)
+                const subtotal = m ? precioDe(r.material_id) * (Number(r.cantidad) || 0) : 0
+                const err = (k: string) => errores[`receta.${i}.${k}`]
+                return (
+                  <div key={i} className="grid grid-cols-2 gap-2 px-2 py-2.5 sm:grid-cols-3 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1.3fr)_112px_80px_96px_56px_32px] lg:items-center">
+                    <Entrada list="componentes-receta" placeholder="Componente" maxLength={60} value={r.componente} error={err("componente")} aria-label="Componente" className="h-9 py-1.5"
+                      onChange={(e) => {
+                        const componente = e.target.value
+                        // Si pasa a ser un accesorio (Botas) y el material no le corresponde, se limpia
+                        const propios = accesoriosDe(componente, lista)
+                        const sigue = !propios.length || propios.some((x) => String(x.id) === r.material_id)
+                        fila(i, { componente, ...(sigue ? {} : { material_id: "" }) })
+                      }} />
+                    {accesorio
+                      ? <span className="flex h-9 items-center rounded-lg px-3 text-sm text-gray-500 ring-1 ring-inset ring-gray-200">Accesorio</span>
+                      : <Selector value={tipoDe(r)} aria-label="Tipo de material" className="h-9 py-1.5"
+                          onChange={(e) => fila(i, { tipo: e.target.value, ...(m && m.categoria !== e.target.value ? { material_id: "" } : {}) })}>
+                          {TIPOS_PRENDA.map((t) => <option key={t} value={t}>{t}</option>)}
+                        </Selector>}
+                    <Selector value={r.material_id} onChange={(e) => fila(i, { material_id: e.target.value })} error={err("material_id")} aria-label="Material" className="col-span-2 h-9 py-1.5 sm:col-span-1">
+                      <option value="">Elige...</option>
+                      {opcionesDe(r).map((x) => <option key={x.id} value={x.id} disabled={!x.activo}>{x.nombre}{x.activo ? "" : " (deshabilitado)"}</option>)}
+                    </Selector>
+                    <div className="relative" title={m ? `Precio por ${m.unidad}. Si lo cambias, cambia para todos los trajes que usan este material.` : ""}>
+                      <Entrada type="number" min={0.01} step="0.01" inputMode="decimal" disabled={!m} aria-label={`Precio por ${m?.unidad ?? "unidad"}`} error={err("precio")}
+                        value={m ? (precios[r.material_id] ?? String(m.precio_unitario)) : ""} className="h-9 py-1.5 pr-9"
+                        onChange={(e) => setPrecios({ ...precios, [r.material_id]: e.target.value })} />
+                      {m && <span className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 text-[11px] text-gray-400">/{m.unidad === "metro" ? "m" : m.unidad === "unidad" ? "u" : m.unidad}</span>}
+                    </div>
+                    <Entrada type="number" min={1} step={1} inputMode="numeric" placeholder="0" value={r.cantidad} onKeyDown={soloEnteros} className="h-9 py-1.5"
+                      onChange={(e) => fila(i, { cantidad: e.target.value.replace(/[^0-9]/g, "") })} error={err("cantidad")} aria-label="Cantidad" />
+                    <span className="flex h-9 items-center justify-end text-sm font-semibold tabular-nums text-noche-900">{subtotal ? bs(subtotal) : "—"}</span>
+                    <label className="flex h-9 items-center justify-center gap-2 text-xs text-gray-600" title="El cliente puede cambiar este material por otro del mismo tipo">
+                      <input type="checkbox" checked={r.personalizable} onChange={(e) => fila(i, { personalizable: e.target.checked })} className="h-4 w-4 rounded border-gray-300" />
+                      <span className="lg:hidden">Personalizable</span>
+                    </label>
+                    <button type="button" onClick={() => setReceta(receta.filter((_, j) => j !== i))} className="flex h-9 items-center justify-center rounded text-gray-400 hover:bg-red-50 hover:text-red-600" aria-label="Quitar material" title="Quitar">✕</button>
+                    {(err("material_id") || err("cantidad") || err("componente") || err("precio")) && (
+                      <p className="col-span-full text-xs text-red-600">{err("componente") || err("material_id") || err("precio") || err("cantidad")}</p>
+                    )}
+                  </div>
+                )
+              })}
+            </div>
+            {Object.entries(precios).some(([k, v]) => Number(v) !== porId.get(k)?.precio_unitario) && (
+              <p className="mt-2 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800">Cambiaste el precio de un material: al guardar, el nuevo precio vale para todos los trajes que lo usan.</p>
+            )}
+            <p className="mt-3 text-right text-sm text-gray-600">Materiales por prenda: <strong className="tabular-nums text-noche-900">{bs(costoMateriales)}</strong></p>
+          </Tarjeta>
+        </div>
+        {/* Barra final: guardar todo el formulario */}
+        <div className="flex flex-wrap items-center justify-end gap-3 rounded-2xl border border-gray-200 bg-white px-5 py-4 lg:col-span-3">
+          <p className="mr-auto text-xs text-gray-500">Se guardan los datos, los precios, la receta y la foto.</p>
+          <Link to="/admin/vestimentas" className="rounded-lg px-4 py-2 text-sm font-medium text-gray-600 hover:bg-gray-50">Cancelar</Link>
+          <Boton type="submit" cargando={guardando}>{editando ? "Guardar cambios" : "Crear vestimenta"}</Boton>
         </div>
       </form>
 

@@ -32,7 +32,7 @@ export default function Carrusel({ portada, diapositivas }: { portada: ReactNode
           <div key={d.id} className="relative w-full shrink-0" role="group" aria-roledescription="diapositiva" aria-label={`${i + 2} de ${total}`} aria-hidden={actual !== i + 1} inert={actual !== i + 1}>
             <img src={d.imagen_url} alt="" className="absolute inset-0 h-full w-full object-cover" loading={i === 0 ? "eager" : "lazy"} />
             <div className="absolute inset-0 bg-gradient-to-r from-noche-950/90 via-noche-950/60 to-transparent" aria-hidden="true" />
-            <div className="relative mx-auto flex min-h-[30rem] max-w-7xl flex-col justify-center px-4 py-16 sm:px-6 md:min-h-[34rem]">
+            <div className="relative mx-auto flex min-h-[34rem] max-w-7xl flex-col justify-center px-4 py-16 sm:px-6 md:min-h-[40rem] xl:min-h-[44rem]">
               <h2 className="max-w-2xl text-4xl font-bold leading-tight text-white sm:text-5xl">{d.titulo}</h2>
               {d.subtitulo && <p className="mt-4 max-w-xl text-lg text-noche-300">{d.subtitulo}</p>}
               {d.boton && d.enlace && (

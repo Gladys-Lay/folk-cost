@@ -83,7 +83,7 @@ export default function Dashboard() {
       </div>
 
       {(r.cotizaciones_por_revisar > 0 || r.consultas_nuevas > 0 || r.comprobantes_por_revisar > 0) && (
-        <div className="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+        <div className="mt-4 grid grid-cols-[repeat(auto-fit,minmax(16rem,1fr))] gap-3">
           {r.comprobantes_por_revisar > 0 && <Link to="/admin/pedidos?comprobante=1&estado=pendiente" className="flex items-center justify-between rounded-xl border border-amber-300 bg-amber-50 px-5 py-3 text-sm hover:border-amber-500">
             <span><b className="text-noche-900">{r.comprobantes_por_revisar} comprobante(s) de pago QR</b><span className="block text-gray-600">Revisa y registra el adelanto</span></span><span className="font-semibold text-marca-600">Ver →</span>
           </Link>}

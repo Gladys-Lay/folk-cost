@@ -20,7 +20,7 @@ export default function Inicio() {
     <section className="seccion-oscura relative overflow-hidden bg-noche-900">
       <div className="rombos-fondo absolute inset-0" aria-hidden="true" />
       <div className="animate-deriva absolute -right-24 -top-32 h-96 w-96 rounded-full bg-marca-500/15 blur-3xl" aria-hidden="true" />
-      <div className="relative mx-auto grid min-h-[30rem] max-w-7xl items-center gap-10 px-4 py-14 sm:px-6 md:min-h-[34rem] lg:grid-cols-2">
+      <div className="relative mx-auto grid min-h-[34rem] max-w-7xl items-center gap-10 px-4 py-16 sm:px-6 md:min-h-[40rem] xl:min-h-[44rem] lg:grid-cols-2">
         <div>
           <p className="ornamento text-xs font-semibold uppercase tracking-[0.2em] text-marca-400">Zona Los Andes · La Paz</p>
           <h1 className="mt-4 text-4xl font-bold leading-tight text-white sm:text-5xl">

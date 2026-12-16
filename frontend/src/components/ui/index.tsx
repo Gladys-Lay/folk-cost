@@ -1,6 +1,6 @@
 import IlustracionDanza from "../danzas/IlustracionDanza"
 /* Componentes básicos reutilizables de la interfaz. */
-import { createContext, useCallback, useContext, useEffect, useState, type ButtonHTMLAttributes, type Ref, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes, type TextareaHTMLAttributes } from "react"
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type ButtonHTMLAttributes, type Ref, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes, type TextareaHTMLAttributes } from "react"
 import { Link } from "react-router-dom"
 import { ESTADOS, type Estado } from "../../lib/formato"
 
@@ -242,8 +242,33 @@ export function Paginacion({ pagina, ultima, total, desde, hasta, alCambiar }: {
 }
 
 // ---------------------------------------------------------------- Tabla
+/**
+ * Tabla del sistema. En pantallas anchas es una tabla normal; en el celular (menos de 640 px) cada fila se
+ * muestra como una tarjeta: la primera celda es el título y las demás van como «ETIQUETA ... valor».
+ * Las etiquetas salen de los encabezados (th): se copian a cada celda como data-label.
+ */
 export function Tabla({ children }: { children: ReactNode }) {
-  return <div className="overflow-x-auto"><table className="min-w-full divide-y divide-gray-100 text-sm">{children}</table></div>
+  const ref = useRef<HTMLTableElement>(null)
+  useLayoutEffect(() => {
+    const tabla = ref.current
+    if (!tabla) return
+    const etiquetar = () => {
+      const titulos = [...tabla.querySelectorAll("thead th")].map((th) => th.textContent?.trim() ?? "")
+      tabla.querySelectorAll("tbody tr, tfoot tr").forEach((tr) => {
+        let col = 0
+        ;[...tr.children].forEach((celda) => {
+          const etiqueta = titulos[col] ?? ""
+          if (celda.getAttribute("data-label") !== etiqueta) celda.setAttribute("data-label", etiqueta)
+          col += Number(celda.getAttribute("colspan")) || 1
+        })
+      })
+    }
+    etiquetar()
+    const obs = new MutationObserver(etiquetar)
+    obs.observe(tabla, { childList: true, subtree: true })
+    return () => obs.disconnect()
+  }, [])
+  return <div className="tabla-tarjetas overflow-x-auto"><table ref={ref} className="min-w-full divide-y divide-gray-100 text-sm">{children}</table></div>
 }
 export const th = "px-3 py-3 text-left text-xs font-semibold uppercase tracking-wide text-gray-500 bg-gray-50 whitespace-nowrap"
 export const td = "px-3 py-3 text-gray-700 align-middle"

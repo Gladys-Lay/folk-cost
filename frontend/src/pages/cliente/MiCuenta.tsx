@@ -116,7 +116,7 @@ export default function MiCuenta() {
   return (
     <div className={usuario?.rol === "cliente" ? "mx-auto max-w-7xl px-4 py-10 sm:px-6" : ""}>
       <Encabezado titulo="Mi cuenta" descripcion="Tus datos de contacto y tu contraseña." />
-      <div className="grid items-start gap-6 lg:grid-cols-2">
+      <div className="grid items-stretch gap-6 lg:grid-cols-2">
         <Tarjeta titulo="Datos personales" acciones={
           <button type="button" onClick={() => setMostrar(!mostrar)} className="text-sm font-medium text-marca-600 hover:text-marca-700">
             {mostrar ? "Ocultar datos" : "Mostrar datos"}
@@ -157,20 +157,20 @@ export default function MiCuenta() {
         </Tarjeta>
 
         <Tarjeta titulo="Cambiar contraseña">
-          <form onSubmit={cambiarClave} className="grid gap-4 sm:grid-cols-3" noValidate>
-            {erroresClave.general && <div className="sm:col-span-3"><Alerta>{erroresClave.general}</Alerta></div>}
-            <Campo etiqueta="Contraseña actual" error={erroresClave.password_actual}>
+          <form onSubmit={cambiarClave} className="grid gap-4 sm:grid-cols-2" noValidate>
+            {erroresClave.general && <div className="sm:col-span-2"><Alerta>{erroresClave.general}</Alerta></div>}
+            <Campo etiqueta="Contraseña actual" error={erroresClave.password_actual} className="sm:col-span-2">
               <EntradaContrasena autoComplete="current-password" value={clave.password_actual} onChange={(e) => setClave({ ...clave, password_actual: e.target.value })} error={erroresClave.password_actual} />
             </Campo>
             <Campo etiqueta="Nueva contraseña" error={erroresClave.password}>
               <EntradaContrasena autoComplete="new-password" value={clave.password} onChange={(e) => setClave({ ...clave, password: e.target.value })} error={erroresClave.password} />
             </Campo>
-            <Campo etiqueta="Repite la nueva" error={erroresClave.password_confirmation}>
+            <Campo etiqueta="Repite la nueva contraseña" error={erroresClave.password_confirmation}>
               <EntradaContrasena autoComplete="new-password" value={clave.password_confirmation} onChange={(e) => setClave({ ...clave, password_confirmation: e.target.value })} error={erroresClave.password_confirmation} />
             </Campo>
-            <div className="sm:col-span-3"><RequisitosContrasena valor={clave.password} requisitos={REQUISITOS_CONTRASENA} /></div>
-            <div className="sm:col-span-3"><Boton type="submit" cargando={cambiando}>Cambiar contraseña</Boton>
-              <span className="ml-3 text-xs text-gray-500">Te enviaremos un código a tu correo para confirmar.</span></div>
+            <div className="sm:col-span-2"><RequisitosContrasena valor={clave.password} requisitos={REQUISITOS_CONTRASENA} /></div>
+            <div className="flex flex-wrap items-center gap-3 sm:col-span-2"><Boton type="submit" cargando={cambiando}>Cambiar contraseña</Boton>
+              <span className="text-xs text-gray-500">Te enviaremos un código a tu correo para confirmar.</span></div>
           </form>
         </Tarjeta>
       </div>

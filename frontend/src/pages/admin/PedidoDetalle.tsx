@@ -23,17 +23,11 @@ const TEXTO_ACCION: Record<Estado, string> = {
   cancelado: "Cancelar pedido",
 }
 
-/* Opciones del desplegable «Corregir estado» (estado actual > estado correcto) */
-const OPCION_CORRECCION: Record<string, string> = {
-  "entregado>reservado": "No se entregó: vuelve a «Reservado»",
-  "devuelto>entregado": "Se entregó, pero todavía no lo devolvieron: «Entregado»",
-  "devuelto>reservado": "Ni se entregó ni se devolvió: vuelve a «Reservado»",
-  "entregado>listo": "No se entregó: vuelve a «Listo para entregar»",
-}
+/* Qué significa elegir cada estado en «Corregir estado» */
 const AYUDA_CORRECCION: Record<string, string> = {
-  reservado: "Las prendas vuelven a quedar reservadas, se borra el registro de entrega y se anula la garantía recibida.",
-  entregado: "Las prendas vuelven a estar con el grupo, se quita el recargo por atraso y la garantía vuelve a quedar en custodia del taller.",
-  listo: "La confección vuelve a quedar lista para entregar y se borra el registro de entrega.",
+  reservado: "No se entregó: las prendas vuelven a quedar reservadas, se borra el registro de entrega y se anula la garantía recibida.",
+  entregado: "Se entregó, pero todavía no lo devolvieron: las prendas vuelven a estar con el grupo, se quita el recargo por atraso y la garantía vuelve a quedar en custodia del taller.",
+  listo: "No se entregó: la confección vuelve a quedar lista para entregar y se borra el registro de entrega.",
 }
 
 export default function PedidoDetalle() {
@@ -401,8 +395,9 @@ export default function PedidoDetalle() {
         <p className="text-sm text-gray-600">Ahora el pedido figura como <Insignia tono="gris">{ESTADOS[p.estado].nombre}</Insignia>. Úsalo solo si se registró por error: queda anotado en el historial y se avisa al cliente.</p>
         <Campo etiqueta="¿Cuál es el estado correcto?" className="mt-4">
           <Selector value={estadoCorrecto} onChange={(e) => setEstadoCorrecto(e.target.value)}>
+            <option value="" disabled>{ESTADOS[p.estado].nombre} (actual)</option>
             {(p.correcciones ?? (p.correccion ? [p.correccion] : [])).map((e) => (
-              <option key={e} value={e}>{OPCION_CORRECCION[`${p.estado}>${e}`] ?? ESTADOS[e].nombre}</option>
+              <option key={e} value={e}>{ESTADOS[e].nombre}</option>
             ))}
           </Selector>
         </Campo>

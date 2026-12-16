@@ -94,4 +94,16 @@ class MaterialController extends Controller
 
         return response()->json(['message' => 'Movimiento registrado.', 'movimiento' => $movimiento, 'material' => $material->fresh()], 201);
     }
+
+    /** Cambia solo el precio del material (desde la receta de un traje). Afecta a todos los trajes que lo usan. */
+    public function precio(Request $request, Material $material): Material
+    {
+        $datos = $request->validate(
+            ['precio_unitario' => ['required', 'numeric', 'gt:0', 'max:100000']],
+            ['precio_unitario.gt' => 'El precio debe ser mayor a 0.']
+        );
+        $material->update($datos);
+
+        return $material->loadCount('vestimentas');
+    }
 }
