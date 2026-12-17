@@ -40,7 +40,7 @@ class GarantiaTest extends TestCase
             'fecha_entrega' => now()->addDays(2)->toDateString(), 'fecha_devolucion' => now()->addDays(3)->toDateString()])->assertCreated()->json('pedido.id');
         $this->pedido = Pedido::find($id);
         // Todo pagado: listo para entregar
-        $this->actingAs($this->admin, 'sanctum')->postJson("/api/admin/pedidos/{$id}/pagos", ['monto' => (int) $this->pedido->monto_total, 'metodo' => 'efectivo', 'fecha_pago' => now()->toDateString()])->assertCreated();
+        $this->actingAs($this->admin, 'sanctum')->postJson("/api/admin/pedidos/{$id}/pagos", ['monto' => (int) $this->pedido->monto_total, 'metodo' => 'efectivo', 'fecha_pago' => \App\Support\Hoy::fecha()])->assertCreated();
     }
 
     private function entregar(array $extra)
@@ -142,7 +142,7 @@ class GarantiaTest extends TestCase
         $this->actingAs($this->admin, 'sanctum')->patchJson("/api/admin/pedidos/{$this->pedido->id}/estado", ['estado' => 'devuelto'])->assertOk();
         // Simula una devolución atrasada con recargo de Bs 19, y su cobro
         $this->pedido->refresh()->update(['recargo_atraso' => 19]);
-        $pago = $this->actingAs($this->admin, 'sanctum')->postJson("/api/admin/pedidos/{$this->pedido->id}/pagos", ['monto' => 19, 'metodo' => 'efectivo', 'fecha_pago' => now()->toDateString()])->assertCreated();
+        $pago = $this->actingAs($this->admin, 'sanctum')->postJson("/api/admin/pedidos/{$this->pedido->id}/pagos", ['monto' => 19, 'metodo' => 'efectivo', 'fecha_pago' => \App\Support\Hoy::fecha()])->assertCreated();
         $pago = \App\Models\Pago::where('pedido_id', $this->pedido->id)->orderByDesc('id')->first();
         $this->assertSame('recargo', $pago->tipo);   // el cobro después de la devolución es el recargo
         $pago = $pago->id;

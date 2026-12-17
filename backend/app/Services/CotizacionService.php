@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Support\Hoy;
 use App\Models\Cotizacion;
 use App\Models\User;
 use App\Models\Vestimenta;
@@ -120,7 +121,7 @@ class CotizacionService
     {
         // Una cotización con el adelanto en revisión no vence: el cliente ya pagó dentro del plazo
         return Cotizacion::where('estado', 'enviada')->whereNull('adelanto_enviado_en')
-            ->whereDate('valida_hasta', '<', now()->toDateString())->update(['estado' => 'vencida']);
+            ->whereDate('valida_hasta', '<', Hoy::fecha())->update(['estado' => 'vencida']);
     }
 
     /**
@@ -171,7 +172,7 @@ class CotizacionService
             if ($pedido->estado === 'pendiente') {
                 $this->pedidos->registrarPago($pedido, $admin, [
                     'tipo' => 'adelanto', 'metodo' => 'qr', 'monto' => max($monto, $pedido->adelanto_requerido - $pedido->total_pagado),
-                    'fecha_pago' => now()->toDateString(),
+                    'fecha_pago' => Hoy::fecha(),
                     'referencia' => $cot->adelanto_referencia ?: "Comprobante QR verificado ({$cot->codigo})",
                 ]);
             }

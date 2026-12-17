@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests;
 
+use App\Support\Hoy;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
@@ -24,7 +25,7 @@ class SolicitarPedidoRequest extends FormRequest
             $p.'nombre_grupo' => ['nullable', 'string', 'max:120'],
             $p.'evento' => ['nullable', 'string', 'max:120'],
             $p.'evento_id' => ['nullable', 'integer', Rule::exists('eventos', 'id')->where('activo', true)],
-            $p.'fecha_entrega' => ['required', 'date', 'after:today'],
+            $p.'fecha_entrega' => ['required', 'date', 'after:'.Hoy::fecha()],
             $p.'fecha_devolucion' => ['required', 'date', 'after_or_equal:'.$p.'fecha_entrega'],
             $p.'notas_cliente' => ['nullable', 'string', 'max:1000'],
         ];

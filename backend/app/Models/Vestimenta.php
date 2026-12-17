@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Support\Hoy;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -62,7 +63,7 @@ class Vestimenta extends Model
     /** % de descuento que se aplica hoy (0 si no hay oferta o ya venció). */
     public function getOfertaVigenteAttribute(): int
     {
-        if (! $this->oferta || ($this->oferta_hasta && $this->oferta_hasta->lt(now()->startOfDay()))) {
+        if (! $this->oferta || ($this->oferta_hasta && $this->oferta_hasta->lt(Hoy::inicio()))) {
             return 0;
         }
 

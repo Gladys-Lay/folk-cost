@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Support\Hoy;
 use App\Models\Cotizacion;
 use App\Models\Evento;
 use App\Models\Material;
@@ -62,7 +63,7 @@ class PedidoService
 
         $entrega = Carbon::parse($datos['fecha_entrega'])->startOfDay();
         $devolucion = Carbon::parse($datos['fecha_devolucion'])->startOfDay();
-        if ($entrega->lte(now()->startOfDay())) {
+        if ($entrega->lte(Hoy::inicio())) {
             throw ValidationException::withMessages(['fecha_entrega' => 'El día de recojo debe ser desde mañana.']);
         }
         $max = config('folkcost.dias_max_flete');
@@ -225,9 +226,9 @@ class PedidoService
                 Prenda::whereIn('id', $pedido->prendas()->pluck('prendas.id'))->update(['estado' => 'disponible', 'salidas' => DB::raw('salidas + 1')]);
                 $extra['devuelto_en'] = now();
                 // Devolución atrasada: se cobra un recargo (porcentaje de Configuración) del total
-                if ($pedido->esAlquiler() && $pedido->fecha_devolucion?->lt(now()->startOfDay())) {
+                if ($pedido->esAlquiler() && $pedido->fecha_devolucion?->lt(Hoy::inicio())) {
                     $extra['recargo_atraso'] = round($pedido->monto_total * (float) config('folkcost.porcentaje_atraso'));
-                    $dias = (int) $pedido->fecha_devolucion->diffInDays(now()->startOfDay());
+                    $dias = (int) $pedido->fecha_devolucion->diffInDays(Hoy::inicio());
                     $comentario = trim(($comentario ?? '').' Devolución atrasada '.$dias.' día(s): recargo del '.round(config('folkcost.porcentaje_atraso') * 100).' % = Bs '.number_format($extra['recargo_atraso'], 0, ',', '.').'.');
                 }
                 break;

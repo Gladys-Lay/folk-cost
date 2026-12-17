@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests;
 
+use App\Support\Hoy;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
@@ -22,7 +23,7 @@ class CotizacionRequest extends FormRequest
             'nombre_grupo' => ['nullable', 'string', 'max:120'],
             'evento' => ['nullable', 'string', 'max:120'],
             'evento_id' => ['nullable', 'integer', \Illuminate\Validation\Rule::exists('eventos', 'id')->where('activo', true)],
-            'fecha_requerida' => ['required', 'date', 'after:today'],
+            'fecha_requerida' => ['required', 'date', 'after:'.Hoy::fecha()],
             'notas_cliente' => ['nullable', 'string', 'max:1500'],
         ];
     }

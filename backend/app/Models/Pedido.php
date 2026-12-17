@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Support\Hoy;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -114,7 +115,7 @@ class Pedido extends Model
     /** "entrega" si no se entregó a tiempo, "devolucion" si no devolvieron a tiempo, o null. */
     public function getAtrasoAttribute(): ?string
     {
-        $hoy = now()->startOfDay();
+        $hoy = Hoy::inicio();
         if (in_array($this->estado, ['reservado', 'en_confeccion', 'listo'], true) && $this->fecha_entrega?->lt($hoy)) {
             // alquiler reservado sin recoger o confección sin entregar a tiempo
             return 'entrega';
@@ -136,7 +137,7 @@ class Pedido extends Model
     /** Pedidos atrasados (para consultas). */
     public function scopeAtrasados(Builder $q): Builder
     {
-        $hoy = now()->toDateString();
+        $hoy = Hoy::fecha();
 
         return $q->where(fn ($w) => $w
             ->where(fn ($a) => $a->whereIn('estado', ['reservado', 'en_confeccion', 'listo'])->whereDate('fecha_entrega', '<', $hoy))

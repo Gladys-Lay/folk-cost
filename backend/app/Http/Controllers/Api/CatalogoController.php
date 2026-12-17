@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api;
 
+use App\Support\Hoy;
 use App\Http\Controllers\Controller;
 use App\Models\Danza;
 use App\Models\Material;
@@ -60,7 +61,7 @@ class CatalogoController extends Controller
             // Filtro por talla: trajes con al menos una prenda disponible de esa talla
             ->when($request->talla, fn ($q, $t) => $q->whereHas('prendas', fn ($p) => $p->where('talla', $t)->where('estado', 'disponible')))
             ->when($request->boolean('ofertas'), fn ($q) => $q->where('oferta', '>', 0)
-                ->where(fn ($w) => $w->whereNull('oferta_hasta')->orWhereDate('oferta_hasta', '>=', now()->toDateString())))
+                ->where(fn ($w) => $w->whereNull('oferta_hasta')->orWhereDate('oferta_hasta', '>=', Hoy::fecha())))
             ->when($request->danza_id, fn ($q, $id) => $q->where('danza_id', $id))
             ->when($request->tipo, fn ($q, $t) => $q->where('tipo', $t))
             // Buscador: por nombre del traje o de la danza

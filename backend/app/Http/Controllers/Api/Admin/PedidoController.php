@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api\Admin;
 
+use App\Support\Hoy;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\PagoRequest;
 use App\Models\Pago;
@@ -240,7 +241,7 @@ class PedidoController extends Controller
             $monto = $pedido->estado === 'pendiente' ? max(1, $pedido->adelanto_requerido - $pedido->total_pagado) : $pedido->saldo;
             $this->servicio->registrarPago($pedido, $request->user(), [
                 'tipo' => $pedido->estado === 'pendiente' ? 'adelanto' : 'saldo', 'metodo' => 'qr', 'monto' => $monto,
-                'fecha_pago' => now()->toDateString(), 'referencia' => ($datos['referencia'] ?? null) ?: "Comprobante QR verificado ({$pedido->codigo})",
+                'fecha_pago' => Hoy::fecha(), 'referencia' => ($datos['referencia'] ?? null) ?: "Comprobante QR verificado ({$pedido->codigo})",
             ]);
             $pedido->update(['comprobante_estado' => 'aprobado', 'comprobante_revisado_en' => now(), 'comprobante_motivo' => null]);
             $pedido->historial()->create(['estado' => $pedido->fresh()->estado, 'user_id' => $request->user()->id, 'comentario' => 'Comprobante verificado y aprobado por el taller.']);

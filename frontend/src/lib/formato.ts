@@ -14,9 +14,17 @@ export const soloEnteros = (e: { key: string; preventDefault: () => void; ctrlKe
 export const num = (n: number | null | undefined) => numero.format(Number(n ?? 0))
 
 /** "2026-11-17" o ISO → "17/11/2026" (sin desfase de zona horaria para fechas sin hora). */
+/**
+ * Fecha dd/mm/aaaa. Una fecha sola («2026-12-16») se muestra tal cual; una fecha con hora del servidor
+ * (en UTC, «2026-12-17T03:05:00Z») se pasa primero a la hora de Bolivia, para que un pedido hecho
+ * el 16 a las 23:05 no aparezca como del 17.
+ */
 export function fecha(valor: string | null | undefined) {
   if (!valor) return "—"
-  const [a, m, d] = valor.slice(0, 10).split("-")
+  const dia = valor.length > 10 && valor.includes("T")
+    ? new Date(valor).toLocaleDateString("en-CA", { timeZone: "America/La_Paz" })
+    : valor.slice(0, 10)
+  const [a, m, d] = dia.split("-")
   return `${d}/${m}/${a}`
 }
 

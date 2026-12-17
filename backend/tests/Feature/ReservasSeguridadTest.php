@@ -95,7 +95,7 @@ class ReservasSeguridadTest extends TestCase
         $this->assertEquals(ceil(264 * 0.30), $c['adelanto_minimo']);
 
         // La oferta vencida ya no se aplica
-        $v->update(['oferta_hasta' => now()->subDay()->toDateString()]);
+        $v->update(['oferta_hasta' => \App\Support\Hoy::inicio()->subDay()->toDateString()]);
         $this->assertEquals(100, $this->postJson('/api/catalogo/cotizar', ['vestimenta_id' => $v->id, 'salida' => 1, 'tallas' => ['M' => 1]])->json('monto_total'));
 
         // Validaciones: recargos de tallas de otra categoría, precios con centavos y oferta mayor al 90 %
@@ -209,7 +209,7 @@ class ReservasSeguridadTest extends TestCase
     {
         $v = Vestimenta::where('nombre', 'Traje de Caporal')->first();
         $p = $this->alquiler($v, ['M' => 1], $this->salidaCon($v, 'M', 1));
-        $this->actingAs($this->admin, 'sanctum')->postJson("/api/admin/pedidos/{$p->id}/pagos", ['monto' => (int) $p->monto_total, 'metodo' => 'efectivo', 'fecha_pago' => now()->toDateString()])->assertCreated();
+        $this->actingAs($this->admin, 'sanctum')->postJson("/api/admin/pedidos/{$p->id}/pagos", ['monto' => (int) $p->monto_total, 'metodo' => 'efectivo', 'fecha_pago' => \App\Support\Hoy::fecha()])->assertCreated();
         $this->actingAs($this->admin, 'sanctum')->patchJson("/api/admin/pedidos/{$p->id}/estado", ['estado' => 'entregado', 'recibido_por' => 'Juan 123', 'garantia' => ['tipo_documento' => 'carnet']])
             ->assertUnprocessable()->assertJsonValidationErrors('recibido_por');
         $this->actingAs($this->admin, 'sanctum')->patchJson("/api/admin/pedidos/{$p->id}/estado", ['estado' => 'entregado', 'recibido_por' => 'Juan Pérez', 'garantia' => ['tipo_documento' => 'carnet_factura_luz', 'monto_efectivo' => 50]])->assertOk();
@@ -266,8 +266,8 @@ class ReservasSeguridadTest extends TestCase
         $this->assertNotEmpty($this->getJson('/api/eventos')->json());
         $this->assertCount(3, $this->getJson('/api/carrusel')->json());
 
-        $this->actingAs($this->admin, 'sanctum')->post('/api/admin/eventos', ['nombre' => 'Entrada', 'fecha_inicio' => now()->subDay()->toDateString(), 'ciudad' => 'La Paz',
-            'fecha_fin' => now()->subDays(3)->toDateString()], ['Accept' => 'application/json'])->assertUnprocessable()->assertJsonValidationErrors(['fecha_inicio', 'fecha_fin']);
+        $this->actingAs($this->admin, 'sanctum')->post('/api/admin/eventos', ['nombre' => 'Entrada', 'fecha_inicio' => \App\Support\Hoy::inicio()->subDay()->toDateString(), 'ciudad' => 'La Paz',
+            'fecha_fin' => \App\Support\Hoy::inicio()->subDays(3)->toDateString()], ['Accept' => 'application/json'])->assertUnprocessable()->assertJsonValidationErrors(['fecha_inicio', 'fecha_fin']);
         $this->actingAs($this->admin, 'sanctum')->post('/api/admin/eventos', ['nombre' => 'Entrada de El Alto', 'fecha_inicio' => now()->addDays(10)->toDateString(), 'ciudad' => 'El Alto'],
             ['Accept' => 'application/json'])->assertCreated();
 
@@ -365,7 +365,7 @@ class ReservasSeguridadTest extends TestCase
         $v = Vestimenta::where('nombre', 'Traje de Moreno')->first();
         $v->update(['oferta' => 0]);
         $p = $this->alquiler($v, ['M' => 1], $this->salidaCon($v, 'M', 1));
-        $this->actingAs($this->admin, 'sanctum')->postJson("/api/admin/pedidos/{$p->id}/pagos", ['monto' => (int) $p->monto_total, 'metodo' => 'efectivo', 'fecha_pago' => now()->toDateString()])->assertCreated();
+        $this->actingAs($this->admin, 'sanctum')->postJson("/api/admin/pedidos/{$p->id}/pagos", ['monto' => (int) $p->monto_total, 'metodo' => 'efectivo', 'fecha_pago' => \App\Support\Hoy::fecha()])->assertCreated();
         $this->actingAs($this->admin, 'sanctum')->patchJson("/api/admin/pedidos/{$p->id}/estado", ['estado' => 'entregado', 'recibido_por' => 'Juan Pérez', 'garantia' => ['tipo_documento' => 'carnet_factura_luz', 'monto_efectivo' => 50]])->assertOk();
         \Illuminate\Support\Carbon::setTestNow(now()->addDays(6));
         $this->assertSame('devolucion', $p->fresh()->atraso);

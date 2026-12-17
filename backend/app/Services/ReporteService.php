@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Support\Hoy;
 use App\Models\Acceso;
 use App\Models\Garantia;
 use App\Support\ReglasGarantia;
@@ -41,8 +42,8 @@ class ReporteService
 
     public function resumen(): array
     {
-        $hoy = now()->startOfDay();
-        $inicioMes = now()->startOfMonth();
+        $hoy = Hoy::inicio();
+        $inicioMes = Hoy::inicio()->startOfMonth();
         $activos = fn () => Pedido::enCurso();
 
         $pagado = DB::table('pagos')->select('pedido_id', DB::raw('sum(monto) as pagado'))->groupBy('pedido_id');
@@ -270,7 +271,7 @@ class ReporteService
         $pedidos = Pedido::with(['cliente:id,name', 'vestimenta:id,nombre'])->withSum('pagos', 'monto')
             ->where('tipo', 'confeccion')->where('grupo', 'grande')->whereIn('estado', ['pendiente', 'reservado', 'en_confeccion', 'listo'])
             ->orderBy('fecha_entrega')->get();
-        $hoy = now()->startOfDay();
+        $hoy = Hoy::inicio();
 
         $filas = $pedidos->map(fn (Pedido $p) => [
             'cliente' => $p->nombre_grupo ? "{$p->nombre_grupo} ({$p->cliente->name})" : $p->cliente->name, 'evento' => $p->evento ?? '—', 'modelo' => $p->vestimenta->nombre,

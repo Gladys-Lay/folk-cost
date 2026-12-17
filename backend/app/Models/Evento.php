@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Support\Hoy;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -30,7 +31,7 @@ class Evento extends Model
     /** Eventos que todavía no terminaron. */
     public function scopeProximos(Builder $q): Builder
     {
-        $hoy = now()->toDateString();
+        $hoy = Hoy::fecha();
 
         return $q->where('activo', true)
             ->where(fn ($w) => $w->whereDate('fecha_inicio', '>=', $hoy)->orWhereDate('fecha_fin', '>=', $hoy))

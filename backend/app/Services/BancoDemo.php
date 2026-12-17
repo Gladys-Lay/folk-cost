@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Support\Hoy;
 use App\Models\Configuracion;
 use App\Models\Cotizacion;
 use App\Models\Pago;
@@ -131,7 +132,7 @@ class BancoDemo
 
         app(PedidoService::class)->registrarPago($p, $p->cliente, [
             'tipo' => $pendiente ? 'adelanto' : 'saldo', 'metodo' => 'qr', 'monto' => $monto,
-            'fecha_pago' => now()->toDateString(), 'referencia' => $referencia,
+            'fecha_pago' => Hoy::fecha(), 'referencia' => $referencia,
         ]);
         if ($p->comprobante_estado === 'pendiente') {
             $p->update(['comprobante_estado' => 'aprobado', 'comprobante_revisado_en' => now()]);

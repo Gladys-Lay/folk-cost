@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Support\Hoy;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasOne;
@@ -79,7 +80,7 @@ class Cotizacion extends Model
     /** Una cotización enviada vence si pasó su fecha de validez sin respuesta. */
     public function estaVencida(): bool
     {
-        return $this->estado === 'enviada' && $this->valida_hasta && $this->valida_hasta->lt(now()->startOfDay());
+        return $this->estado === 'enviada' && $this->valida_hasta && $this->valida_hasta->lt(Hoy::inicio());
     }
 
     public function eventoRelacionado(): BelongsTo

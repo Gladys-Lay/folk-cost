@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests;
 
+use App\Support\Hoy;
 use App\Models\Vestimenta;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
@@ -42,7 +43,7 @@ class VestimentaRequest extends FormRequest
             'recargo_tallas' => ['nullable', 'array'],
             'recargo_tallas.*' => ['integer', 'min:0', 'max:1000'],
             'oferta' => ['nullable', 'integer', 'min:0', 'max:90'],
-            'oferta_hasta' => ['nullable', 'date', 'after_or_equal:today'],
+            'oferta_hasta' => ['nullable', 'date', 'after_or_equal:'.Hoy::fecha()],
             'nombre' => ['required', 'string', 'min:3', 'max:150'],
             'tipo' => ['required', Rule::in(Vestimenta::TIPOS)],
             'descripcion' => ['nullable', 'string', 'max:2000'],

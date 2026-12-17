@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api\Admin;
 
+use App\Support\Hoy;
 use App\Http\Controllers\Controller;
 use App\Models\Cotizacion;
 use App\Services\CotizacionService;
@@ -63,7 +64,7 @@ class CotizacionController extends Controller
         $datos = $request->validate([
             'ajuste' => ['nullable', 'numeric', 'between:-100000,100000'],
             'mensaje_taller' => ['nullable', 'string', 'max:1500'],
-            'fecha_requerida' => ['nullable', 'date', 'after:today'],
+            'fecha_requerida' => ['nullable', 'date', 'after:'.Hoy::fecha()],
         ], [], ['ajuste' => 'ajuste por prenda', 'mensaje_taller' => 'mensaje']);
 
         $cot = $this->servicio->enviar($cotizacion, $datos);

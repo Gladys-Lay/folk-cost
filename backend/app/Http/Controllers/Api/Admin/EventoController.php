@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api\Admin;
 
+use App\Support\Hoy;
 use App\Http\Controllers\Controller;
 use App\Models\Evento;
 use Illuminate\Http\JsonResponse;
@@ -56,7 +57,7 @@ class EventoController extends Controller
         }
         $datos = $request->validate([
             'nombre' => ['required', 'string', 'min:3', 'max:120'],
-            'fecha_inicio' => ['required', 'date', $evento ? 'date' : 'after_or_equal:today'],
+            'fecha_inicio' => ['required', 'date', $evento ? 'date' : 'after_or_equal:'.Hoy::fecha()],
             'fecha_fin' => ['nullable', 'date', 'after_or_equal:fecha_inicio'],
             'ciudad' => ['required', 'string', 'max:80'],
             'lugar' => ['nullable', 'string', 'max:160'],

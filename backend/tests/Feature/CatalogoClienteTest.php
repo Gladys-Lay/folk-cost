@@ -75,4 +75,21 @@ class CatalogoClienteTest extends TestCase
         // Un enlace de pago que no existe responde «No encontrado» (404) con la página de QR no válido
         $this->get('/pago/NOEXISTE1234')->assertNotFound()->assertSee('Enlace no válido');
     }
+
+    public function test_de_noche_en_bolivia_la_fecha_es_la_de_la_paz_no_la_del_servidor(): void
+    {
+        // 16/12 a las 23:30 en La Paz = 17/12 a las 03:30 en UTC
+        $this->travelTo(\Illuminate\Support\Carbon::parse('2026-12-17 03:30:00', 'UTC'));
+        $this->assertSame('2026-12-16', \App\Support\Hoy::fecha());
+
+        // El cliente puede pedir el recojo para «mañana» (17/12), que en UTC ya sería «hoy»
+        $cliente = User::where('email', 'cliente@folkcost.test')->first();
+        $v = Vestimenta::where('nombre', 'Traje de Caporal')->first();
+        $talla = \App\Models\Prenda::where('vestimenta_id', $v->id)->where('estado', 'disponible')->value('talla');
+        $salidas = (int) \App\Models\Prenda::where('vestimenta_id', $v->id)->where('talla', $talla)->where('estado', 'disponible')->value('salidas');
+        $this->actingAs($cliente, 'sanctum')->postJson('/api/mis-pedidos', [
+            'vestimenta_id' => $v->id, 'salida' => min($salidas + 1, 3), 'tallas' => [$talla => 1],
+            'fecha_entrega' => '2026-12-17', 'fecha_devolucion' => '2026-12-18', 'acepta_terminos' => true,
+        ])->assertCreated();
+    }
 }

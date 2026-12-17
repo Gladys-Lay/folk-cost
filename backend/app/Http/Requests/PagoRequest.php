@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests;
 
+use App\Support\Hoy;
 use App\Models\Pago;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
@@ -15,7 +16,7 @@ class PagoRequest extends FormRequest
             'monto' => ['required', 'integer', 'min:1', 'max:1000000'],
             'metodo' => ['required', Rule::in(Pago::METODOS)],
             'referencia' => ['nullable', 'string', 'max:60', Rule::requiredIf(in_array($this->input('metodo'), ['transferencia', 'qr'], true))],
-            'fecha_pago' => ['required', 'date', 'before_or_equal:today'],
+            'fecha_pago' => ['required', 'date', 'before_or_equal:'.Hoy::fecha()],
         ];
     }
 

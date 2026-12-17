@@ -47,7 +47,7 @@ class AlquilerConfeccionTest extends TestCase
     private function cobrar(Pedido $p, int|float $monto)
     {
         return $this->actingAs($this->admin, 'sanctum')->postJson("/api/admin/pedidos/{$p->id}/pagos",
-            ['monto' => $monto, 'metodo' => 'efectivo', 'fecha_pago' => now()->toDateString()]);
+            ['monto' => $monto, 'metodo' => 'efectivo', 'fecha_pago' => \App\Support\Hoy::fecha()]);
     }
 
     private function estado(Pedido $p, string $estado)
