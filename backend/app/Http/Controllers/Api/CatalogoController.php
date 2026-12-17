@@ -49,6 +49,7 @@ class CatalogoController extends Controller
             'todos' => ['nullable', 'boolean'],
             'destacados' => ['nullable', 'boolean'],
             'q' => ['nullable', 'string', 'max:60'],
+            'talla' => ['nullable', Rule::in([...Vestimenta::TALLAS_ADULTO, ...Vestimenta::TALLAS_NINO])],
         ]);
         $buscar = mb_strtolower(trim((string) $request->q));
 
@@ -56,6 +57,8 @@ class CatalogoController extends Controller
             ->with(['danza:id,nombre'])
             ->withCount(['pedidos as veces_alquilado' => fn ($q) => $q->where('tipo', 'alquiler')->where('estado', '!=', 'cancelado')])
             ->whereHas('materiales')
+            // Filtro por talla: trajes con al menos una prenda disponible de esa talla
+            ->when($request->talla, fn ($q, $t) => $q->whereHas('prendas', fn ($p) => $p->where('talla', $t)->where('estado', 'disponible')))
             ->when($request->boolean('ofertas'), fn ($q) => $q->where('oferta', '>', 0)
                 ->where(fn ($w) => $w->whereNull('oferta_hasta')->orWhereDate('oferta_hasta', '>=', now()->toDateString())))
             ->when($request->danza_id, fn ($q, $id) => $q->where('danza_id', $id))

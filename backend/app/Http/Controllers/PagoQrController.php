@@ -11,6 +11,7 @@ use App\Services\Recibos;
 use Carbon\Carbon;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
 use Illuminate\Support\Str;
 use Illuminate\View\View;
 
@@ -22,7 +23,7 @@ use Illuminate\View\View;
 class PagoQrController extends Controller
 {
     /** GET /pago/{token} — página que abre el celular al escanear el QR (solo el token, sin datos del pedido). */
-    public function __invoke(Request $request, string $token): View
+    public function __invoke(Request $request, string $token): View|Response
     {
         $enlace = $this->enlace($token);
         $datos = $enlace ? $this->datos($enlace->codigo, $enlace->concepto) : null;
@@ -167,9 +168,10 @@ class PagoQrController extends Controller
         ];
     }
 
-    private function noValido(): View
+    /** Enlace inexistente o mal escrito: la misma página de «QR no válido», con el código HTTP 404 (No encontrado). */
+    private function noValido(): Response
     {
-        return view('pago', ['invalido' => true, 'negocio' => Configuracion::todos()]);
+        return response()->view('pago', ['invalido' => true, 'negocio' => Configuracion::todos()], 404);
     }
 
     /** Referencia enmascarada: «ALQ-2026-0009» → «Ref. ••••0009» (el cliente la reconoce, un extraño no sabe de qué pedido es). */

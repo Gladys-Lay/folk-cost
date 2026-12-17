@@ -163,8 +163,8 @@ class CitaAdelantoCotizacionTest extends TestCase
         $this->assertStringContainsString('Ref. ••••'.substr($cot->codigo, -4), $html);
 
         // El enlace viejo con el código ya no abre nada; un token inventado tampoco
-        $this->get("/pago/{$cot->codigo}")->assertOk()->assertSee('Enlace no válido');
-        $this->get('/pago/AAAAAAAAAAAA')->assertOk()->assertSee('Enlace no válido');
+        $this->get("/pago/{$cot->codigo}")->assertNotFound()->assertSee('Enlace no válido');
+        $this->get('/pago/AAAAAAAAAAAA')->assertNotFound()->assertSee('Enlace no válido');
 
         // Con el banco simulado apagado (uso real) la página no deja «pagar»: el cliente sube su comprobante
         config(['folkcost.banco_demo' => false]);

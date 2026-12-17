@@ -9,14 +9,14 @@ import { Cargando, Entrada, ErrorCarga, FotoVestimenta, Insignia, Selector, Vaci
 /*
   Catálogo de alquiler: solo trajes con prendas disponibles. Cuando todas las prendas de un traje
   están reservadas, desaparece y vuelve al devolverlas (con su nueva salida).
-  Categorías: Todo, Mujer, Hombre y Niños. Buscador por nombre del traje o de la danza, y filtros por danza y precio.
+  Categorías: Todo, Mujer, Hombre y Niños. Buscador por nombre del traje o de la danza, y filtros por danza, talla y precio.
 */
 const PESTANAS = [["", "Todo"], ["Mujer", "Mujer"], ["Hombre", "Hombre"], ["Niño", "Niños"]]
 const PILDORA = ["bg-marca-500/15 text-marca-700", "bg-sky-500/10 text-sky-800", "bg-emerald-500/10 text-emerald-800"]
 
 export default function Catalogo() {
   const [params, setParams] = useSearchParams()
-  const filtros = { tipo: params.get("tipo") ?? "", danza_id: params.get("danza") ?? "", ofertas: params.get("ofertas") ?? "", orden: params.get("orden") ?? "nombre", q: params.get("q") ?? "" }
+  const filtros = { tipo: params.get("tipo") ?? "", danza_id: params.get("danza") ?? "", ofertas: params.get("ofertas") ?? "", orden: params.get("orden") ?? "nombre", q: params.get("q") ?? "", talla: params.get("talla") ?? "" }
   const ninos = filtros.tipo === "Niño"
 
   const { datos: danzas } = useCarga(() => api<Danza[]>("/catalogo/danzas"))
@@ -63,11 +63,17 @@ export default function Catalogo() {
         </button>
       </div>
 
-      <div className="mt-4 grid gap-3 rounded-2xl border border-gray-200 bg-white p-4 sm:grid-cols-2 lg:grid-cols-[2fr_1fr_1fr]">
+      <div className="mt-4 grid gap-3 rounded-2xl border border-gray-200 bg-white p-4 sm:grid-cols-2 lg:grid-cols-[2fr_1fr_1fr_1fr]">
         <Entrada type="search" aria-label="Buscar traje" placeholder="Buscar traje: caporal, morenada..." maxLength={60} value={texto} onChange={(e) => setTexto(e.target.value)} className="sm:col-span-2 lg:col-span-1" />
         <Selector aria-label="Danza" value={filtros.danza_id} onChange={(e) => cambiar("danza", e.target.value)}>
           <option value="">Todas las danzas</option>
           {danzas?.map((d) => <option key={d.id} value={d.id}>{d.nombre}</option>)}
+        </Selector>
+        <Selector aria-label="Talla" value={filtros.talla} onChange={(e) => cambiar("talla", e.target.value)}>
+          <option value="">Todas las tallas</option>
+          {(ninos ? ["4", "6", "8", "10", "12", "14"] : filtros.tipo ? ["S", "M", "L", "XL"] : ["S", "M", "L", "XL", "4", "6", "8", "10", "12", "14"]).map((t) => (
+            <option key={t} value={t}>{/^\d/.test(t) ? `Talla ${t} (niño)` : `Talla ${t}`}</option>
+          ))}
         </Selector>
         <Selector aria-label="Ordenar" value={filtros.orden} onChange={(e) => cambiar("orden", e.target.value)}>
           <option value="nombre">Ordenar por nombre</option>

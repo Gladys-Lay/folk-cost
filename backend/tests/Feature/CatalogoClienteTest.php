@@ -61,4 +61,18 @@ class CatalogoClienteTest extends TestCase
         $this->assertNull($escrito['evento_id']);
         $this->assertSame('Aniversario del colegio', $escrito['otro_evento']);
     }
+
+    public function test_filtro_por_talla_y_enlace_de_pago_inexistente(): void
+    {
+        // Solo aparecen trajes con alguna prenda disponible de esa talla
+        $ids = collect($this->getJson('/api/catalogo/vestimentas?talla=XL')->assertOk()->json())->pluck('id');
+        $this->assertNotEmpty($ids);
+        foreach ($ids as $id) {
+            $this->assertTrue(\App\Models\Prenda::where('vestimenta_id', $id)->where('talla', 'XL')->where('estado', 'disponible')->exists());
+        }
+        $this->getJson('/api/catalogo/vestimentas?talla=XXL')->assertUnprocessable();
+
+        // Un enlace de pago que no existe responde «No encontrado» (404) con la página de QR no válido
+        $this->get('/pago/NOEXISTE1234')->assertNotFound()->assertSee('Enlace no válido');
+    }
 }
